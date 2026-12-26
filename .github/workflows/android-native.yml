@@ -140,7 +140,7 @@ jobs:
           exit $rc
       - name: Verifikasi APK/AAB + signing jujur + strings gate
         run: |
-          set -e
+          set -eo pipefail
           BT="$ANDROID_SDK_ROOT/build-tools/35.0.0"
           cp app/build/outputs/apk/debug/app-universal-debug.apk dist-debug/YouMotion-1.0.0-debug.apk
           cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk dist-debug/YouMotion-1.0.0-arm64-debug.apk

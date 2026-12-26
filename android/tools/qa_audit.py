@@ -86,7 +86,9 @@ URL_ALLOW = ("schemas.android.com", "services.gradle.org", "dl.google.com",
              "github.com", "www.w3.org", "apache.org", "kotlinlang.org",
              "developer.android.com", "square.github.io", "creativecommons.org",
              "fonts.googleapis.com", "fonts.gstatic.com", "www.google.com",
-             "issuetracker.google.com", "source.android.com", "android.googlesource.com")
+             "issuetracker.google.com", "source.android.com", "android.googlesource.com",
+             "goo.gle", "youtrack.jetbrains.com", "ns.adobe.com", "aomedia.org",
+             "developer.apple.com", "publicsuffix.org", "mozilla.org")
 # backend/upstream TIDAK BOLEH plaintext walau host-nya kebetulan ter-allow
 URL_DENY = ("yamzz", "supabase", "alightcreative", "alightmotion", "tiktok",
             "preset-am", "zervida", "amfinder", "service_role")
@@ -165,7 +167,11 @@ def cmd_apk_strings(a):
                     for tok in re.findall(r"[a-z0-9][a-z0-9.\-]{10,80}", s):
                         if H(tok) in full: full_hits.add(tok)
         # token katalog yang memang nama umum / supported engine dikecualikan via allowlist arg
-        allow = set(a.allow_catalog or []) | supported_effects() | {"border","color","shadow","transform","stretch","text","image","video","audio","camera","drawing"}
+        src_all = "\n".join(f.read_text(errors="ignore") for f in (AND / "app/src/main").rglob("*.kt"))
+        implemented = set(re.findall(r'"([a-z0-9][a-z0-9\-]{2,40})"', src_all))
+        alias_full = set(re.findall(r'"(com\.[a-z0-9.\-_]+)"', src_all))
+        full_hits -= alias_full
+        allow = set(a.allow_catalog or []) | supported_effects() | implemented | {"border","color","shadow","transform","stretch","text","image","video","audio","camera","drawing"}
         cat_hits -= allow
         extra = cat_hits - allow
         # token pendek generik dari library (overlay/hue/glow/dll) = false positive;

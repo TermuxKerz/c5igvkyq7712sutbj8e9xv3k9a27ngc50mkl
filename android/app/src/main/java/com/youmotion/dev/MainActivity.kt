@@ -59,12 +59,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scheduleCacheClean(this)
-        setContent { App() }
+        val deepLink = parseShareLink(intent?.data)
+        setContent { App(deepLink) }
     }
 }
 
 @Composable
-fun App() {
+fun App(deepLink: Pair<String, String>? = null) {
     val ctx = LocalContext.current
     val prefs by ctx.dataStore.data.collectAsState(initial = null)
     val themeMode = prefs?.get(Prefs.theme) ?: "system"
@@ -73,7 +74,7 @@ fun App() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             if (prefs == null) LoadingScreen()
             else if (prefs?.get(Prefs.started) != true) Welcome { }
-            else MainShell()
+            else MainShell(deepLink)
         }
     }
 }
@@ -122,7 +123,7 @@ fun Welcome(onDone: () -> Unit) {
 }
 
 @Composable
-fun MainShell() {
+fun MainShell(deepLink: Pair<String, String>? = null) {
     val ctx = LocalContext.current
     val api = remember { Api() }
     val db = remember { Room.databaseBuilder(ctx, AppDb::class.java, "youmotion.db").build() }
@@ -133,6 +134,12 @@ fun MainShell() {
     fun showToast(msg: String) { toast = msg; scope.launch { delay(3200); if (toast == msg) toast = null } }
 
     BackHandler(enabled = playerPreset != null) { playerPreset = null }
+    var showDeepLink by remember { mutableStateOf(deepLink != null) }
+    if (showDeepLink && deepLink != null) {
+        AlertDialog(onDismissRequest = { showDeepLink = false }, title = { Text("Preset dari @${deepLink.first}") },
+            text = { Text("Link preset diterima. Import share preset akan aktif setelah API share + login siap; preset private tidak dibuka tanpa validasi server.") },
+            confirmButton = { Button(onClick = { showDeepLink = false }) { Text("Mengerti") } })
+    }
     Scaffold(bottomBar = {
         if (playerPreset == null) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
             Tab.entries.forEach { t ->
@@ -724,4 +731,16 @@ suspend fun importFile(ctx: android.content.Context, db: AppDb, uri: Uri): Prese
     val xmlFile = File(dir, "scene.xml"); xmlFile.writeText(sceneXml)
     val entity = PresetEntity(id, scene.title.ifBlank { name }, "", "", xmlFile.absolutePath, mediaDir.absolutePath, "", "", scene.layers.size, scene.totalMs, false, System.currentTimeMillis())
     db.presets().insert(entity); entity
+}
+
+
+fun parseShareLink(uri: Uri?): Pair<String, String>? {
+    if (uri == null || uri.scheme != "https" || uri.host != "you-motion.yamzz.tech" || uri.path != "/prst") return null
+    val user = uri.getQueryParameter("user") ?: return null
+    val parts = user.split("/")
+    if (parts.size != 2) return null
+    val username = parts[0]; val code = parts[1]
+    if (!username.matches(Regex("[A-Za-z0-9_.-]{3,32}"))) return null
+    if (!code.matches(Regex("[A-Za-z0-9]{35}"))) return null
+    return username to code
 }

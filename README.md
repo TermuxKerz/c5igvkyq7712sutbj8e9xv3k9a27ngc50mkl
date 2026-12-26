@@ -1,2 +1,0 @@
-# c5igvkyq7712sutbj8e9xv3k9a27ngc50mkl
-Android application

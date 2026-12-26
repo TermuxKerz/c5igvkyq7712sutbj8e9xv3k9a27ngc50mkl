@@ -231,11 +231,11 @@ class GoogleFontDownloader(
             val (italic, weight) = candidate
             try {
                 val css = fetchText(GoogleFontsCss.cssUrl(family, italic, weight))
-                    ?: run { lastError = "CSS Google Fonts kosong/gagal"; continue }
+                if (css == null) { lastError = "CSS Google Fonts kosong/gagal"; continue }
                 val face = GoogleFontsCss.pickFace(GoogleFontsCss.parseFaces(css))
-                    ?: run { lastError = "varian $weight${if (italic) " italic" else ""} tidak tersedia"; continue }
+                if (face == null) { lastError = "varian $weight${if (italic) " italic" else ""} tidak tersedia"; continue }
                 val bytes = fetchBytes(face.url)
-                    ?: run { lastError = "file font gagal diunduh"; continue }
+                if (bytes == null) { lastError = "file font gagal diunduh"; continue }
                 if (!GoogleFontsCss.isSfnt(bytes)) {
                     lastError = "file font bukan TTF/OTF yang bisa dibaca Android"
                     continue

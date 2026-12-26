@@ -2789,14 +2789,16 @@ fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> 
             ) { Text(if (exporting) "Export ${exportPercent}%" else "Export") }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            if (maxWidth > maxHeight && maxWidth > 640.dp) {
+            val boxW = maxWidth
+            val boxH = maxHeight
+            if (boxW > boxH && boxW > 640.dp) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         CanvasArea(Modifier.weight(1f).fillMaxWidth())
                         Transport()
                     }
                     if (panel != YmEditorPanel.None) {
-                        val panelWidth = min(380f, maxWidth.value * 0.42f).dp
+                        val panelWidth = min(380f, boxW.value * 0.42f).dp
                         EditorPanel(Modifier.width(panelWidth).fillMaxHeight())
                     }
                 }
@@ -2805,7 +2807,7 @@ fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> 
                     CanvasArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
                     Transport()
                     if (panel != YmEditorPanel.None) {
-                        EditorPanel(Modifier.heightIn(max = maxHeight * 0.46f))
+                        EditorPanel(Modifier.heightIn(max = boxH * 0.46f))
                     }
                 }
             }

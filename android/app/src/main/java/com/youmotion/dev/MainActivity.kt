@@ -1,121 +1,464 @@
 package com.youmotion.dev
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.*
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.edit
-import androidx.media3.common.*
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.room.Room
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipInputStream
-import kotlin.math.*
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-private val Green = Color(0xFF1C6C3F); private val GreenDark = Color(0xFF0D4A2A); private val Mint = Color(0xFFA8F5BC)
-private val LightColors = lightColorScheme(primary = Green, onPrimary = Color.White, primaryContainer = Mint, onPrimaryContainer = Color(0xFF00210F),
+private val YmGreen = Color(0xFF1C6C3F)
+private val YmGreenDark = Color(0xFF0D4A2A)
+private val YmMint = Color(0xFFA8F5BC)
+private val YmLightColors = lightColorScheme(
+    primary = YmGreen, onPrimary = Color.White, primaryContainer = YmMint, onPrimaryContainer = Color(0xFF00210F),
     secondaryContainer = Color(0xFFD3E8D4), onSecondaryContainer = Color(0xFF0E1F12), surface = Color(0xFFF6FBF3),
-    surfaceVariant = Color(0xFFEAEFE7), onSurface = Color(0xFF181D18), onSurfaceVariant = Color(0xFF414942), outline = Color(0xFF717971))
-private val DarkColors = darkColorScheme(primary = Color(0xFF8CD99F), onPrimary = Color(0xFF00391C), primaryContainer = Color(0xFF00522B),
-    onPrimaryContainer = Mint, surface = Color(0xFF101510), surfaceVariant = Color(0xFF262B26), onSurface = Color(0xFFE0E4DC), onSurfaceVariant = Color(0xFFC1C9BF))
+    surfaceVariant = Color(0xFFEAEFE7), onSurface = Color(0xFF181D18), onSurfaceVariant = Color(0xFF414942), outline = Color(0xFF717971)
+)
+private val YmDarkColors = darkColorScheme(
+    primary = Color(0xFF8CD99F), onPrimary = Color(0xFF00391C), primaryContainer = Color(0xFF00522B),
+    onPrimaryContainer = YmMint, surface = Color(0xFF101510), surfaceVariant = Color(0xFF262B26),
+    onSurface = Color(0xFFE0E4DC), onSurfaceVariant = Color(0xFFC1C9BF)
+)
 
-enum class Tab(val label: String) { Home("Home"), Finder("Finder"), ForYou("For You"), Preset("Preset"), About("About") }
+enum class YmTab(val label: String) { Home("Home"), Finder("Finder"), ForYou("For You"), Preset("Preset"), About("About") }
+
+enum class YmLogCat(val label: String) {
+    Route("Route"), Api("API"), Import("Import"), Parser("Parser"), Effect("Efek"), Gl("GL"),
+    Media("Media"), Audio("Audio"), Font("Font"), Export("Export"), Crash("Crash"), Perf("Performa"), Ui("UI")
+}
+
+data class YmLogEntry(
+    val atMs: Long, val cat: YmLogCat, val stage: String, val subject: String,
+    val status: String, val durMs: Long?, val detail: String, val cause: String, val next: String
+) {
+    fun human(): String {
+        val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(atMs))
+        val dur = durMs?.let { " · ${it}ms" } ?: ""
+        val base = "$time · ${cat.label} · $stage · ${subject.ifBlank { "-" }} · $status$dur"
+        val extra = listOf(
+            detail.takeIf { it.isNotBlank() }?.let { "Detail: $it" },
+            cause.takeIf { it.isNotBlank() }?.let { "Sebab: $it" },
+            next.takeIf { it.isNotBlank() }?.let { "Berikutnya: $it" }
+        ).filterNotNull().joinToString("\n  ")
+        return if (extra.isBlank()) base else "$base\n  $extra"
+    }
+}
+
+object YmLog {
+    val entries: SnapshotStateList<YmLogEntry> = mutableStateListOf()
+    private const val MAX_DEBUG = 600
+    private const val MAX_RELEASE = 40
+
+    fun sanitize(raw: String): String {
+        var s = raw
+        s = s.replace(Regex("https?://\\S+"), "[url]")
+        s = s.replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+"), "$1[redacted]")
+        s = s.replace(Regex("(?i)((?:token|password|passwd|secret|api[_-]?key|authorization|cookie|session)\\s*[:=]\\s*)\\S+"), "$1[redacted]")
+        s = s.replace(Regex("\\?[A-Za-z0-9_=&%+.-]+"), "?[query]")
+        s = s.replace(Regex("[A-Za-z0-9_-]{28,}"), "[redacted]")
+        return s.take(500)
+    }
+
+    fun add(cat: YmLogCat, stage: String, subject: String = "", status: String = "OK",
+            durMs: Long? = null, detail: String = "", cause: String = "", next: String = "") {
+        val isError = status.startsWith("Gagal") || status.startsWith("Error") || cat == YmLogCat.Crash
+        if (!BuildConfig.DEBUG && !isError) return
+        val entry = YmLogEntry(
+            System.currentTimeMillis(), cat, sanitize(stage), sanitize(subject), sanitize(status), durMs,
+            if (BuildConfig.DEBUG) sanitize(detail) else "",
+            if (BuildConfig.DEBUG) sanitize(cause) else "",
+            if (BuildConfig.DEBUG) sanitize(next) else ""
+        )
+        synchronized(entries) {
+            entries.add(entry)
+            val cap = if (BuildConfig.DEBUG) MAX_DEBUG else MAX_RELEASE
+            while (entries.size > cap) entries.removeAt(0)
+        }
+        runCatching {
+            val coreCat = when (cat) {
+                YmLogCat.Route -> LogCat.ROUTE; YmLogCat.Api -> LogCat.API
+                YmLogCat.Import -> LogCat.IMPORT; YmLogCat.Parser -> LogCat.PARSER
+                YmLogCat.Effect -> LogCat.EFFECT; YmLogCat.Gl -> LogCat.GL
+                YmLogCat.Media -> LogCat.MEDIA; YmLogCat.Audio -> LogCat.AUDIO
+                YmLogCat.Font -> LogCat.FONT; YmLogCat.Export -> LogCat.EXPORT
+                YmLogCat.Crash -> LogCat.CRASH; YmLogCat.Perf -> LogCat.PERF
+                YmLogCat.Ui -> LogCat.ROUTE
+            }
+            val level = when {
+                status.startsWith("Gagal") -> LogLevel.ERROR
+                status == "Peringatan" -> LogLevel.WARN
+                status == "OK" -> LogLevel.OK
+                else -> LogLevel.INFO
+            }
+            DebugLog.log(coreCat, level,
+                stage + if (subject.isNotBlank()) " — $subject" else "",
+                detail, durMs, cause = cause, next = next)
+        }
+    }
+
+    fun error(cat: YmLogCat, stage: String, subject: String, e: Throwable, next: String) {
+        add(cat, stage, subject, "Gagal", null, e.javaClass.simpleName,
+            e.message?.let { sanitize(it) } ?: "tidak ada pesan error", next)
+    }
+
+    fun exportText(): String = buildString {
+        appendLine("YouMotion Debug Log")
+        appendLine("Waktu ekspor: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+        appendLine("Perangkat: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        appendLine("Build: ${if (BuildConfig.DEBUG) "debug" else "release"} · ${entries.size} catatan · sudah tersanitasi")
+        appendLine("---")
+        entries.forEach { appendLine(it.human()) }
+    }
+
+    fun clear() { synchronized(entries) { entries.clear() } }
+}
+
+suspend fun <T> ymTimed(cat: YmLogCat, stage: String, subject: String, nextOnError: String, block: suspend () -> T): T {
+    val start = System.currentTimeMillis()
+    return try {
+        val result = block()
+        YmLog.add(cat, stage, subject, "OK", System.currentTimeMillis() - start)
+        result
+    } catch (e: Exception) {
+        YmLog.add(cat, stage, subject, "Gagal", System.currentTimeMillis() - start,
+            e.javaClass.simpleName, e.message ?: "tidak ada pesan error", nextOnError)
+        throw e
+    }
+}
 
 class MainActivity : ComponentActivity() {
+    private val ymDeepLinkState = mutableStateOf<Pair<String, String>?>(null)
+    private val ymSharedUriState = mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scheduleCacheClean(this)
-        val deepLink = parseShareLink(intent?.data)
-        setContent { App(deepLink) }
+        ymDeepLinkState.value = parseShareLink(intent?.data)
+        ymSharedUriState.value = ymSharedUriFrom(intent)
+        YmLog.add(YmLogCat.Route, "Aplikasi dibuka", "MainActivity", "OK", null,
+            "deepLink=${ymDeepLinkState.value != null}, fileBersama=${ymSharedUriState.value != null}")
+        setContent { YmApp(ymDeepLinkState.value, ymSharedUriState.value) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseShareLink(intent.data)?.let { ymDeepLinkState.value = it }
+        ymSharedUriFrom(intent)?.let { ymSharedUriState.value = it }
+        YmLog.add(YmLogCat.Route, "Intent baru diterima", "MainActivity", "OK")
+    }
+
+    private fun ymSharedUriFrom(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        @Suppress("DEPRECATION")
+        return intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
     }
 }
 
 @Composable
-fun App(deepLink: Pair<String, String>? = null) {
+fun YmApp(deepLink: Pair<String, String>? = null, sharedUri: Uri? = null) {
     val ctx = LocalContext.current
     val prefs by ctx.dataStore.data.collectAsState(initial = null)
     val themeMode = prefs?.get(Prefs.theme) ?: "system"
     val dark = when (themeMode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors) {
+    var entered by remember { mutableStateOf(false) }
+    MaterialTheme(colorScheme = if (dark) YmDarkColors else YmLightColors) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            if (prefs == null) LoadingScreen()
-            else if (prefs?.get(Prefs.started) != true) Welcome { }
-            else MainShell(deepLink)
+            when {
+                prefs == null -> YmLoadingScreen()
+                prefs?.get(Prefs.started) != true && !entered -> YmWelcome { entered = true }
+                else -> YmMainShell(deepLink, sharedUri)
+            }
         }
     }
 }
 
 @Composable
-fun LoadingScreen() {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0B100C), GreenDark))), contentAlignment = Alignment.Center) {
+fun YmLoadingScreen() {
+    val pulse = rememberInfiniteTransition(label = "splash")
+    val scale by pulse.animateFloat(0.94f, 1.04f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "logoScale")
+    Box(
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0B100C), YmGreenDark))),
+        contentAlignment = Alignment.Center
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.logo), "YouMotion", Modifier.size(132.dp).clip(RoundedCornerShape(32.dp)))
-            Spacer(Modifier.height(20.dp)); CircularProgressIndicator(color = Mint)
-            Spacer(Modifier.height(12.dp)); Text("Menyiapkan YouMotion…", color = Color.White)
+            Image(painterResource(R.drawable.logo), "YouMotion", Modifier.size(132.dp).scale(scale).clip(RoundedCornerShape(32.dp)))
+            Spacer(Modifier.height(20.dp))
+            CircularProgressIndicator(color = YmMint)
+            Spacer(Modifier.height(12.dp))
+            Text("Menyiapkan YouMotion…", color = Color.White)
         }
     }
 }
 
 @Composable
-fun Welcome(onDone: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+fun YmWelcome(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(650); ready = true }
-    val logoScale by animateFloatAsState(if (ready) 1f else .82f, spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "logo")
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0B100C), GreenDark, Green))).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 360.dp)) {
+    val logoScale by animateFloatAsState(
+        if (ready) 1f else 0.82f,
+        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "logo"
+    )
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xFF0B100C), YmGreenDark, YmGreen)))
+            .padding(24.dp)
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 380.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 repeat(3) { i ->
-                    val pulse = rememberInfiniteTransition(label = "ring$i")
-                    val s by pulse.animateFloat(1f + i * .16f, 1.22f + i * .16f, infiniteRepeatable(tween(1600 + i * 250), RepeatMode.Reverse), label = "s")
-                    Box(Modifier.size(168.dp).scale(s).border(1.dp, Mint.copy(alpha = .22f), CircleShape))
+                    val ring = rememberInfiniteTransition(label = "ring$i")
+                    val s by ring.animateFloat(
+                        1f + i * 0.16f, 1.22f + i * 0.16f,
+                        infiniteRepeatable(tween(1600 + i * 250), RepeatMode.Reverse), label = "s"
+                    )
+                    Box(Modifier.size(168.dp).scale(s).border(1.dp, YmMint.copy(alpha = 0.22f), CircleShape))
                 }
                 Image(painterResource(R.drawable.logo), "YouMotion", Modifier.size(150.dp).scale(logoScale).clip(RoundedCornerShape(36.dp)))
             }
             Spacer(Modifier.height(28.dp))
             Text("YouMotion", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("Pemutar preset Alight Motion. Import, pilih timeline, tambah audio, render.", color = Color(0xFFE3FBE9), modifier = Modifier.padding(top = 8.dp))
-            Spacer(Modifier.height(26.dp))
-            LinearProgressIndicator(progress = { if (ready) 1f else .45f }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)), color = Mint, trackColor = Color.White.copy(.18f))
-            Text(if (ready) "Siap. Ketuk Mulai untuk masuk." else "Menyiapkan YouMotion untuk HP ini…", color = Color.White.copy(.82f), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(
+                "Pemutar preset Alight Motion. Import, ganti foto, atur timeline, putar.",
+                color = Color(0xFFE3FBE9), modifier = Modifier.padding(top = 8.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Tanpa wajib daftar", "Akun opsional", "Preset lokal").forEach { chip ->
+                    Text(
+                        chip, color = Color(0xFF00210F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.background(YmMint, RoundedCornerShape(99.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            LinearProgressIndicator(
+                progress = { if (ready) 1f else 0.45f },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)),
+                color = YmMint, trackColor = Color.White.copy(0.18f)
+            )
+            Text(
+                if (ready) "Siap. Ketuk Mulai untuk masuk." else "Menyiapkan YouMotion untuk HP ini…",
+                color = Color.White.copy(0.82f), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)
+            )
             Spacer(Modifier.height(18.dp))
-            Button(onClick = { scope.launch { ctx.dataStore.edit { it[Prefs.started] = true }; onDone() } }, enabled = ready,
+            Button(
+                onClick = {
+                    if (saving) return@Button
+                    saving = true
+                    scope.launch {
+                        runCatching { ctx.dataStore.edit { it[Prefs.started] = true } }
+                            .onFailure { YmLog.error(YmLogCat.Ui, "Simpan status mulai", "Welcome", it, "Tetap masuk; status dicoba lagi saat aplikasi dibuka") }
+                        YmLog.add(YmLogCat.Route, "Masuk dari Welcome", "Home", "OK")
+                        onDone()
+                    }
+                },
+                enabled = ready && !saving,
                 modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(99.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF00210F))) {
+                colors = ButtonDefaults.buttonColors(containerColor = YmMint, contentColor = Color(0xFF00210F))
+            ) {
                 Text(if (ready) "Mulai Sekarang" else "Memuat…", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
         }
@@ -123,51 +466,166 @@ fun Welcome(onDone: () -> Unit) {
 }
 
 @Composable
-fun MainShell(deepLink: Pair<String, String>? = null) {
+fun ymRememberOnline(): Boolean {
+    val ctx = LocalContext.current
+    var online by remember { mutableStateOf(true) }
+    DisposableEffect(ctx) {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        fun refresh() {
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }
+        refresh()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { refresh() }
+            override fun onLost(network: Network) { refresh() }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { refresh() }
+        }
+        runCatching { cm?.registerNetworkCallback(NetworkRequest.Builder().build(), callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+    LaunchedEffect(online) {
+        YmLog.add(YmLogCat.Api, "Status jaringan", if (online) "Online" else "Offline",
+            if (online) "OK" else "Peringatan", null, "",
+            if (online) "" else "Tidak ada koneksi internet aktif",
+            if (online) "" else "Preset lokal tetap bisa dibuka; Finder/For You menunggu koneksi")
+    }
+    return online
+}
+
+@Composable
+fun YmMainShell(deepLink: Pair<String, String>? = null, sharedUri: Uri? = null) {
     val ctx = LocalContext.current
     val api = remember { Api() }
-    val db = remember { Room.databaseBuilder(ctx, AppDb::class.java, "youmotion.db").build() }
-    var tab by rememberSaveableState(Tab.Home)
+    val db = remember { Room.databaseBuilder(ctx, AppDb::class.java, "youmotion.db").addMigrations(MIGRATION_1_2).build() }
+    var tabName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(YmTab.Home.name) }
+    val tab = YmTab.entries.firstOrNull { it.name == tabName } ?: YmTab.Home
     var playerPreset by remember { mutableStateOf<PresetEntity?>(null) }
+    var showDebug by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var deepLinkHandled by remember { mutableStateOf<String?>(null) }
+    var sharedHandled by remember { mutableStateOf<String?>(null) }
+    val online = ymRememberOnline()
     val scope = rememberCoroutineScope()
-    fun showToast(msg: String) { toast = msg; scope.launch { delay(3200); if (toast == msg) toast = null } }
 
-    BackHandler(enabled = playerPreset != null) { playerPreset = null }
-    var showDeepLink by remember { mutableStateOf(deepLink != null) }
-    if (showDeepLink && deepLink != null) {
-        AlertDialog(onDismissRequest = { showDeepLink = false }, title = { Text("Preset dari @${deepLink.first}") },
-            text = { Text("Link preset diterima. Import share preset akan aktif setelah API share + login siap; preset private tidak dibuka tanpa validasi server.") },
-            confirmButton = { Button(onClick = { showDeepLink = false }) { Text("Mengerti") } })
+    fun showToast(msg: String) {
+        toast = msg
+        scope.launch { delay(3400); if (toast == msg) toast = null }
     }
-    Scaffold(bottomBar = {
-        if (playerPreset == null) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-            Tab.entries.forEach { t ->
-                val selected = tab == t
-                NavigationBarItem(selected = selected, onClick = { tab = t }, label = { Text(t.label, fontSize = 11.sp) },
-                    icon = {
-                        val icon = when (t) { Tab.Home -> Icons.Filled.Home; Tab.Finder -> Icons.Filled.Search; Tab.ForYou -> Icons.Filled.PlayArrow; Tab.Preset -> Icons.Filled.Folder; Tab.About -> Icons.Filled.Info }
-                        Icon(icon, t.label, Modifier.scale(if (selected) 1.12f else 1f))
-                    },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = Green, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant))
+    fun goTab(t: YmTab) {
+        if (tab != t) YmLog.add(YmLogCat.Route, "Pindah tab", t.label, "OK")
+        tabName = t.name
+    }
+    fun openPreset(p: PresetEntity) {
+        YmLog.add(YmLogCat.Route, "Buka editor", p.title, "OK", null, "${p.layerCount} layer")
+        playerPreset = p
+    }
+
+    LaunchedEffect(deepLink) {
+        val link = deepLink ?: return@LaunchedEffect
+        val key = "${link.first}/${link.second}"
+        if (deepLinkHandled == key) return@LaunchedEffect
+        deepLinkHandled = key
+        showToast("Membuka preset dari @${link.first}…")
+        runCatching {
+            ymTimed(YmLogCat.Import, "Import deep link share", "@${link.first}",
+                "Coba buka link yang sama di YouMotion web, atau import file XML/ZIP presetnya") {
+                saveResolved(ctx, api, db,
+                    withContext(Dispatchers.IO) { api.getShare(link.first, link.second) },
+                    "", link.first, "", "", "")
+            }
+        }.onSuccess { openPreset(it) }
+            .onFailure { showToast("Preset share belum bisa dibuka: ${it.message ?: "gagal"}") }
+    }
+    LaunchedEffect(sharedUri) {
+        val uri = sharedUri ?: return@LaunchedEffect
+        if (sharedHandled == uri.toString()) return@LaunchedEffect
+        sharedHandled = uri.toString()
+        showToast("Mengimport file preset…")
+        runCatching {
+            ymTimed(YmLogCat.Import, "Import file dari aplikasi lain", "XML/ZIP",
+                "Pastikan file adalah preset Alight Motion (.xml/.zip)") { importFile(ctx, db, uri) }
+        }.onSuccess { openPreset(it) }
+            .onFailure { showToast(it.message ?: "Import file gagal") }
+    }
+
+    BackHandler(enabled = showDebug) { showDebug = false }
+    BackHandler(enabled = !showDebug && playerPreset != null) { playerPreset = null }
+    BackHandler(enabled = !showDebug && playerPreset == null && tab != YmTab.Home) { goTab(YmTab.Home) }
+
+    Scaffold(
+        bottomBar = {
+            if (playerPreset == null && !showDebug) NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp
+            ) {
+                YmTab.entries.forEach { t ->
+                    val selected = tab == t
+                    val iconScale by animateFloatAsState(if (selected) 1.14f else 1f, spring(dampingRatio = 0.6f), label = "navIcon")
+                    NavigationBarItem(
+                        selected = selected, onClick = { goTab(t) },
+                        label = { Text(t.label, fontSize = 11.sp) },
+                        icon = {
+                            val icon = when (t) {
+                                YmTab.Home -> Icons.Filled.Home
+                                YmTab.Finder -> Icons.Filled.Search
+                                YmTab.ForYou -> Icons.Filled.PlayArrow
+                                YmTab.Preset -> Icons.Filled.Folder
+                                YmTab.About -> Icons.Filled.Info
+                            }
+                            Icon(icon, t.label, Modifier.scale(iconScale))
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White, selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = YmGreen, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
+                }
+            }
+        },
+        snackbarHost = {
+            AnimatedVisibility(toast != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
+                Snackbar(Modifier.padding(16.dp)) { Text(toast.orEmpty()) }
             }
         }
-    }, snackbarHost = {
-        AnimatedVisibility(toast != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
-            Snackbar(Modifier.padding(16.dp)) { Text(toast.orEmpty()) }
-        }
-    }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            AnimatedContent(playerPreset, transitionSpec = { fadeIn(tween(220)) + scaleIn(initialScale = .98f) togetherWith fadeOut(tween(160)) }, label = "player") { preset ->
-                if (preset != null) PlayerScreen(preset, onBack = { playerPreset = null }, toast = ::showToast)
-                else AnimatedContent(tab, transitionSpec = { fadeIn(tween(200)) + slideInHorizontally { it / 12 } togetherWith fadeOut(tween(150)) }, label = "tab") { current ->
-                    when (current) {
-                        Tab.Home -> HomeScreen(api, db, go = { tab = it }, open = { playerPreset = it }, toast = ::showToast)
-                        Tab.Finder -> FinderScreen(api, db, open = { playerPreset = it }, toast = ::showToast)
-                        Tab.ForYou -> ForYouScreen(api, db, open = { playerPreset = it }, toast = ::showToast)
-                        Tab.Preset -> PresetScreen(api, db, open = { playerPreset = it }, toast = ::showToast)
-                        Tab.About -> AboutScreen(api)
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            AnimatedVisibility(!online && playerPreset == null) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFFFFF3E0)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.WifiOff, null, tint = Color(0xFF8D5A00), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Offline — preset lokal tetap bisa dibuka, Finder/For You menunggu koneksi.",
+                        color = Color(0xFF5D3D00), fontSize = 12.sp
+                    )
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    showDebug && BuildConfig.DEBUG -> YmDebugLogScreen(onBack = { showDebug = false }, toast = ::showToast)
+                    else -> AnimatedContent(
+                        playerPreset, transitionSpec = {
+                            fadeIn(tween(220)) + scaleIn(initialScale = 0.98f) togetherWith fadeOut(tween(160))
+                        }, label = "player"
+                    ) { preset ->
+                        if (preset != null) YmPlayerScreen(
+                            preset, onBack = { playerPreset = null }, toast = ::showToast,
+                            onDebug = { showDebug = true }
+                        ) else AnimatedContent(
+                            tab, transitionSpec = {
+                                fadeIn(tween(200)) + slideInHorizontally { it / 12 } togetherWith fadeOut(tween(150))
+                            }, label = "tab"
+                        ) { current ->
+                            when (current) {
+                                YmTab.Home -> YmHomeScreen(api, db, online, go = ::goTab, open = ::openPreset, toast = ::showToast)
+                                YmTab.Finder -> YmFinderScreen(api, db, online, open = ::openPreset, toast = ::showToast)
+                                YmTab.ForYou -> YmForYouScreen(api, db, online, open = ::openPreset, toast = ::showToast)
+                                YmTab.Preset -> YmPresetScreen(api, db, open = ::openPreset, toast = ::showToast)
+                                YmTab.About -> YmAboutScreen(api, toast = ::showToast, onDebug = { showDebug = true })
+                            }
+                        }
                     }
                 }
             }
@@ -176,44 +634,125 @@ fun MainShell(deepLink: Pair<String, String>? = null) {
 }
 
 @Composable
-fun <T> rememberSaveableState(initial: T): MutableState<T> = remember { mutableStateOf(initial) }
-
-@Composable
-fun TopBar(title: String, action: @Composable () -> Unit = {}) {
+fun YmTopBar(title: String, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.logo), null, Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
-        Spacer(Modifier.width(10.dp)); Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); action()
+        Spacer(Modifier.width(10.dp))
+        Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        action()
     }
 }
 
 @Composable
-fun HomeScreen(api: Api, db: AppDb, go: (Tab) -> Unit, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var link by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+fun YmStagger(index: Int, content: @Composable () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay((index % 8) * 45L); visible = true }
+    AnimatedVisibility(visible, enter = fadeIn(tween(260)) + slideInVertically(spring(dampingRatio = 0.8f)) { it / 6 }) {
+        content()
+    }
+}
+
+@Composable
+fun YmHomeScreen(api: Api, db: AppDb, online: Boolean, go: (YmTab) -> Unit, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var busyStage by remember { mutableStateOf("") }
     var ping by remember { mutableStateOf("Mengecek backend…") }
-    val presets by db.presets().all().collectAsState(initial = emptyList())
-    LaunchedEffect(Unit) { ping = withContext(Dispatchers.IO) { runCatching { val j = api.ping(); "Backend v${j.optString("version")} · Finder ${if (j.optBoolean("finder")) "nyala" else "mati"} · Resolver ${if (j.optBoolean("resolverMiddleware")) "nyala" else "mati"}" }.getOrElse { "Backend belum terjangkau" } } }
+    var pingOk by remember { mutableStateOf<Boolean?>(null) }
+    val presetsState by db.presets().all().collectAsState(initial = null)
+    val presets = presetsState.orEmpty()
+    val presetsLoaded = presetsState != null
+
+    suspend fun checkPing() {
+        ping = "Mengecek backend…"; pingOk = null
+        runCatching {
+            ymTimed(YmLogCat.Api, "Ping backend", "Home", "Periksa koneksi, lalu ketuk ikon refresh") {
+                withContext(Dispatchers.IO) { api.ping() }
+            }
+        }.onSuccess { j ->
+            pingOk = true
+            ping = "Backend v${j.optString("version")} · Finder ${if (j.optBoolean("finder")) "nyala" else "mati"} · Resolver ${if (j.optBoolean("resolverMiddleware")) "nyala" else "mati"}"
+        }.onFailure {
+            pingOk = false
+            ping = if (online) "Backend belum terjangkau" else "Offline — backend tidak dicek"
+        }
+    }
+    LaunchedEffect(online) { checkPing() }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { TopBar("YouMotion") }
+        item { YmTopBar("YouMotion") }
         item {
-            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(30.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)) {
-                Box(Modifier.background(Brush.linearGradient(listOf(GreenDark, Green, Color(0xFF2F9E62)))).padding(22.dp)) {
-                    Column {
-                        Text("PRESET PLAYER", color = Mint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Text("Putar preset Alight Motion dengan fotomu", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-                        Text(ping, color = Color(0xFFE3FBE9), fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
-                        OutlinedTextField(link, { link = it }, placeholder = { Text("Tempel link preset / TikTok") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = {
-                            if (link.isBlank()) { toast("Tempel link dulu"); return@Button }
-                            busy = true; scope.launch { runCatching { importFromLink(ctx, api, db, link.trim()) }
-                                .onSuccess { open(it) }.onFailure { toast(it.message ?: "Import gagal") }; busy = false }
-                        }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(99.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF00210F))) {
-                            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Muat Preset", fontWeight = FontWeight.Bold)
+            YmStagger(0) {
+                Card(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(30.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+                ) {
+                    Box(Modifier.background(Brush.linearGradient(listOf(YmGreenDark, YmGreen, Color(0xFF2F9E62)))).padding(22.dp)) {
+                        Column {
+                            Text("PRESET PLAYER", color = YmMint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Putar preset Alight Motion dengan fotomu", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 10.dp)) {
+                                Box(
+                                    Modifier.size(9.dp).background(
+                                        when (pingOk) { true -> YmMint; false -> Color(0xFFFFB74D); null -> Color.White.copy(0.6f) },
+                                        CircleShape
+                                    )
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(ping, color = Color(0xFFE3FBE9), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { scope.launch { checkPing() } }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Filled.Refresh, "Cek ulang backend", tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            OutlinedTextField(
+                                link, { link = it }, placeholder = { Text("Tempel link preset / TikTok") }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), enabled = !busy,
+                                trailingIcon = {
+                                    if (link.isNotEmpty()) IconButton(onClick = { link = "" }) { Icon(Icons.Filled.Close, "Hapus link") }
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                
+                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                                        if (pasted.isBlank()) toast("Clipboard kosong") else link = pasted
+                                    },
+                                    enabled = !busy, shape = RoundedCornerShape(99.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                                ) { Text("Tempel") }
+                                Button(
+                                    onClick = {
+                                        val clean = link.trim()
+                                        if (clean.isBlank()) { toast("Tempel link dulu"); return@Button }
+                                        if (!clean.startsWith("http")) { toast("Link harus diawali http/https"); return@Button }
+                                        busy = true; busyStage = "Menghubungi server preset…"
+                                        scope.launch {
+                                            runCatching {
+                                                ymTimed(YmLogCat.Import, "Import dari link", "Home",
+                                                    "Periksa link masih aktif, atau coba import file XML/ZIP") {
+                                                    importFromLink(ctx, api, db, clean)
+                                                }
+                                            }.onSuccess { busyStage = "Preset siap"; open(it) }
+                                                .onFailure { toast(it.message ?: "Import gagal") }
+                                            busy = false; busyStage = ""
+                                        }
+                                    },
+                                    enabled = !busy, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(99.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = YmMint, contentColor = Color(0xFF00210F))
+                                ) {
+                                    if (busy) {
+                                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(8.dp)); Text(busyStage, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    } else Text("Muat Preset", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -223,23 +762,36 @@ fun HomeScreen(api: Api, db: AppDb, go: (Tab) -> Unit, open: (PresetEntity) -> U
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionCard("Preset Finder", "Cari preset baru", Icons.Filled.Search, Modifier.weight(1f)) { go(Tab.Finder) }
-                    ActionCard("For You", "Swipe preset video", Icons.Filled.PlayArrow, Modifier.weight(1f)) { go(Tab.ForYou) }
+                    YmActionCard("Preset Finder", "Cari preset baru", Icons.Filled.Search, Modifier.weight(1f), 1) { go(YmTab.Finder) }
+                    YmActionCard("For You", "Swipe preset video", Icons.Filled.PlayArrow, Modifier.weight(1f), 2) { go(YmTab.ForYou) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionCard("Preset Saya", "Library lokal", Icons.Filled.Folder, Modifier.weight(1f)) { go(Tab.Preset) }
-                    ActionCard("Tentang", "Versi 1.0.0", Icons.Filled.Info, Modifier.weight(1f)) { go(Tab.About) }
+                    YmActionCard("Preset Saya", "Library lokal", Icons.Filled.Folder, Modifier.weight(1f), 3) { go(YmTab.Preset) }
+                    YmActionCard("Tentang", "Versi 1.0.0", Icons.Filled.Info, Modifier.weight(1f), 4) { go(YmTab.About) }
                 }
             }
         }
-        item { Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Terakhir dibuka", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { go(Tab.Preset) }) { Text("Lihat semua") }
-        } }
-        if (presets.isEmpty()) item { Text("Belum ada preset yang dibuka.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }
-        else item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(presets.take(10), key = { it.id }) { p -> PresetMiniCard(p) { open(p) } }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Terakhir dibuka", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { go(YmTab.Preset) }) { Text("Lihat semua") }
+            }
+        }
+        when {
+            !presetsLoaded -> item { YmSkeletonRow() }
+            presets.isEmpty() -> item {
+                Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Belum ada preset yang dibuka.", fontWeight = FontWeight.SemiBold)
+                        Text("Cari di Finder atau import link di atas, preset akan tersimpan di sini.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Button(onClick = { go(YmTab.Finder) }, shape = RoundedCornerShape(99.dp)) { Text("Buka Finder") }
+                    }
+                }
+            }
+            else -> item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(presets.take(10), key = { it.id }) { p -> YmPresetMiniCard(p) { open(p) } }
+                }
             }
         }
         item {
@@ -248,7 +800,9 @@ fun HomeScreen(api: Api, db: AppDb, go: (Tab) -> Unit, open: (PresetEntity) -> U
                     Text("Cara kerja", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     listOf("Cari atau import preset", "Ganti foto/video utama", "Putar, atur timeline, export lokal").forEachIndexed { i, s ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(28.dp).background(Green, CircleShape), contentAlignment = Alignment.Center) { Text("${i+1}", color = Color.White, fontWeight = FontWeight.Bold) }
+                            Box(Modifier.size(28.dp).background(YmGreen, CircleShape), contentAlignment = Alignment.Center) {
+                                Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
                             Spacer(Modifier.width(10.dp)); Text(s)
                         }
                     }
@@ -259,23 +813,31 @@ fun HomeScreen(api: Api, db: AppDb, go: (Tab) -> Unit, open: (PresetEntity) -> U
 }
 
 @Composable
-fun ActionCard(title: String, sub: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) .96f else 1f, spring(dampingRatio = .65f), label = "press")
-    Card(modifier.scale(scale).pointerInput(Unit) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false; onClick() }) },
-        shape = RoundedCornerShape(24.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Icon(icon, title, tint = Green) }
-            Spacer(Modifier.height(12.dp)); Text(title, fontWeight = FontWeight.Bold); Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun YmActionCard(title: String, sub: String, icon: ImageVector, modifier: Modifier, index: Int, onClick: () -> Unit) {
+    YmStagger(index) {
+        Card(modifier.clickable { onClick() }, shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Box(
+                    Modifier.size(46.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(icon, title, tint = YmGreen) }
+                Spacer(Modifier.height(12.dp))
+                Text(title, fontWeight = FontWeight.Bold)
+                Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
-fun PresetMiniCard(p: PresetEntity, onClick: () -> Unit) {
+fun YmPresetMiniCard(p: PresetEntity, onClick: () -> Unit) {
     Card(Modifier.width(148.dp).clickable { onClick() }, shape = RoundedCornerShape(22.dp)) {
         Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(.8f).background(Brush.linearGradient(listOf(GreenDark, Color(0xFF2F9E62)))), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(0.8f)
+                    .background(Brush.linearGradient(listOf(YmGreenDark, Color(0xFF2F9E62)))),
+                contentAlignment = Alignment.Center
+            ) {
                 if (p.thumb.isNotBlank()) AsyncImage(p.thumb, p.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp))
             }
@@ -288,76 +850,221 @@ fun PresetMiniCard(p: PresetEntity, onClick: () -> Unit) {
 }
 
 @Composable
-fun FinderScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }; var items by remember { mutableStateOf<List<FeedItem>>(emptyList()) }
-    var page by remember { mutableStateOf(1) }; var nextPage by remember { mutableStateOf<Int?>(null) }
-    var loading by remember { mutableStateOf(true) }; var error by remember { mutableStateOf<String?>(null) }
-    var selected by remember { mutableStateOf<FeedItem?>(null) }; var using by remember { mutableStateOf<String?>(null) }
+fun YmSkeletonRow() {
+    val transition = rememberInfiniteTransition(label = "skelRow")
+    val alpha by transition.animateFloat(0.35f, 0.75f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(3) {
+            Box(Modifier.width(148.dp).aspectRatio(0.62f).clip(RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+        }
+    }
+}
+
+@Composable
+fun YmFinderScreen(api: Api, db: AppDb, online: Boolean, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf<List<FeedItem>>(emptyList()) }
+    var nextPage by remember { mutableStateOf<Int?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<FeedItem?>(null) }
+    var using by remember { mutableStateOf<String?>(null) }
     val prefs by ctx.dataStore.data.collectAsState(initial = null)
     val favs = prefs?.get(Prefs.favs) ?: emptySet()
+
     suspend fun load(reset: Boolean) {
-        loading = true; error = null
-        runCatching { withContext(Dispatchers.IO) { api.feed(query.trim(), if (reset) 1 else page) } }
-            .onSuccess { (list, next) -> items = if (reset) list else (items + list).distinctBy { it.id + it.tiktokUrl + it.presetLink }; nextPage = next; page = (next ?: page) }
-            .onFailure { error = it.message ?: "Gagal memuat Finder" }
-        loading = false
+        if (reset) loading = true else loadingMore = true
+        if (reset) error = null
+        val pageToLoad = if (reset) 1 else (nextPage ?: 1)
+        runCatching {
+            ymTimed(YmLogCat.Api, "Muat Finder", "halaman $pageToLoad${if (query.isBlank()) "" else ", cari"}",
+                "Periksa koneksi lalu ketuk Coba Lagi") {
+                withContext(Dispatchers.IO) { api.feed(query.trim(), pageToLoad) }
+            }
+        }.onSuccess { (list, next) ->
+            items = if (reset) list else (items + list).distinctBy { it.id + it.tiktokUrl + it.presetLink }
+            nextPage = next
+            YmLog.add(YmLogCat.Api, "Hasil Finder", "halaman $pageToLoad", "OK", null,
+                "${list.size} preset, halaman berikutnya=${next ?: "tidak ada"}")
+        }.onFailure {
+            if (items.isEmpty() || reset) error = it.message ?: "Gagal memuat Finder"
+            else toast("Gagal memuat lagi: ${it.message ?: "coba lagi"}")
+        }
+        loading = false; loadingMore = false
     }
+
     LaunchedEffect(Unit) { load(true) }
+    LaunchedEffect(query) {
+        if (query.isBlank()) return@LaunchedEffect
+        delay(550)
+        load(true)
+    }
+
     Column(Modifier.fillMaxSize()) {
-        TopBar("Preset Finder") { IconButton(onClick = { scope.launch { load(true) } }) { Icon(Icons.Filled.Refresh, "Refresh") } }
-        OutlinedTextField(query, { query = it }, placeholder = { Text("Cari preset, kreator, tag…") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; scope.launch { load(true) } }) { Icon(Icons.Filled.Close, "Hapus") } },
-            singleLine = true, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(99.dp),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { scope.launch { load(true) } }),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search))
-        Spacer(Modifier.height(12.dp))
-        when {
-            loading && items.isEmpty() -> SkeletonGrid()
-            error != null && items.isEmpty() -> ErrorState(error!!) { scope.launch { load(true) } }
-            items.isEmpty() -> EmptyState("Preset tidak ditemukan", "Coba kata kunci lain.")
-            else -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(items, key = { _, it -> it.id + it.tiktokUrl }) { index, item ->
-                    FeedCard(item, index, favs.contains(item.id), using == item.id,
-                        onPreview = { selected = item },
-                        onFav = { scope.launch { ctx.dataStore.edit { p -> val s = (p[Prefs.favs] ?: emptySet()).toMutableSet(); if (!s.add(item.id)) s.remove(item.id); p[Prefs.favs] = s } } },
-                        onUse = {
-                            using = item.id; scope.launch { runCatching { importFeedItem(ctx, api, db, item) }
-                                .onSuccess { open(it) }.onFailure { toast(it.message ?: "Gagal memakai preset") }; using = null }
-                        })
+        YmTopBar("Preset Finder") {
+            IconButton(onClick = { scope.launch { load(true) } }, enabled = !loading) {
+                Icon(Icons.Filled.Refresh, "Refresh")
+            }
+        }
+        OutlinedTextField(
+            query, { query = it }, placeholder = { Text("Cari preset, kreator, tag…") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = ""; scope.launch { load(true) } }) {
+                    Icon(Icons.Filled.Close, "Hapus pencarian")
                 }
-                if (nextPage != null) item(span = { GridItemSpan(2) }) {
-                    Button(onClick = { scope.launch { load(false) } }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (loading) "Memuat…" else "Muat lagi")
+            },
+            singleLine = true, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(99.dp),
+            keyboardActions = KeyboardActions(onSearch = { scope.launch { load(true) } }),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                loading && items.isEmpty() -> YmSkeletonGrid()
+                error != null && items.isEmpty() -> YmErrorState(
+                    if (!online) "Offline. Finder butuh koneksi internet." else error!!,
+                    retryLabel = "Coba Lagi"
+                ) { scope.launch { load(true) } }
+                items.isEmpty() -> YmEmptyState("Preset tidak ditemukan", "Coba kata kunci lain atau hapus pencarian.")
+                else -> LazyVerticalGrid(
+                    GridCells.Fixed(2), contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(items, key = { _, it -> it.id + it.tiktokUrl + it.presetLink }) { index, item ->
+                        YmFeedCard(
+                            item, index, favs.contains(item.id), using == item.id,
+                            onPreview = { selected = item },
+                            onFav = {
+                                scope.launch {
+                                    ctx.dataStore.edit { p ->
+                                        val s = (p[Prefs.favs] ?: emptySet()).toMutableSet()
+                                        if (!s.add(item.id)) s.remove(item.id)
+                                        p[Prefs.favs] = s
+                                    }
+                                }
+                            },
+                            onUse = {
+                                using = item.id
+                                scope.launch {
+                                    runCatching {
+                                        ymTimed(YmLogCat.Import, "Pakai preset Finder", item.title,
+                                            "Coba preset lain, atau import link presetnya langsung") {
+                                            importFeedItem(ctx, api, db, item)
+                                        }
+                                    }.onSuccess { open(it) }
+                                        .onFailure { toast(it.message ?: "Gagal memakai preset") }
+                                    using = null
+                                }
+                            }
+                        )
+                    }
+                    if (nextPage != null) item(span = { GridItemSpan(2) }) {
+                        Button(
+                            onClick = { scope.launch { load(false) } }, enabled = !loadingMore,
+                            modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(99.dp)
+                        ) {
+                            if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                            else Text("Muat lagi")
+                        }
+                    }
+                }
+            }
+            selected?.let { item ->
+                YmFeedPreviewSheet(
+                    item = item,
+                    busy = using == item.id,
+                    onClose = { selected = null },
+                    onUse = {
+                        selected = null; using = item.id
+                        scope.launch {
+                            runCatching {
+                                ymTimed(YmLogCat.Import, "Pakai preset dari preview", item.title,
+                                    "Coba preset lain, atau import link presetnya langsung") {
+                                    importFeedItem(ctx, api, db, item)
+                                }
+                            }.onSuccess { open(it) }
+                                .onFailure { toast(it.message ?: "Gagal memakai preset") }
+                            using = null
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YmFeedPreviewSheet(item: FeedItem, busy: Boolean, onClose: () -> Unit, onUse: () -> Unit) {
+    BackHandler { onClose() }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(0.45f)).clickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+        Card(
+            Modifier.fillMaxWidth().padding(12.dp).clickable { },
+            shape = RoundedCornerShape(28.dp)
+        ) {
+            Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
+                Box(Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(99.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.creator, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Tutup preview") }
+                }
+                if (item.thumb.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().aspectRatio(0.9f).clip(RoundedCornerShape(20.dp)).background(Color.Black)) {
+                        AsyncImage(item.thumb, null, Modifier.fillMaxSize().blur(22.dp), contentScale = ContentScale.Crop)
+                        AsyncImage(item.thumb, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
+                }
+                if (item.description.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(item.description, maxLines = 4, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(99.dp)) { Text("Tutup") }
+                    Button(onClick = onUse, enabled = !busy, modifier = Modifier.weight(1.4f).height(52.dp), shape = RoundedCornerShape(99.dp)) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        else Text("Gunakan Preset", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
-    selected?.let { item ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(item.title, maxLines = 2) },
-            text = { Column { if (item.thumb.isNotBlank()) AsyncImage(item.thumb, item.title, Modifier.fillMaxWidth().aspectRatio(.75f).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
-                Text(item.creator, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)); Text(item.description, maxLines = 4) } },
-            confirmButton = { Button(onClick = { selected = null; using = item.id; scope.launch { runCatching { importFeedItem(ctx, api, db, item) }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Gagal") }; using = null } }) { Text("Gunakan Preset") } },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } })
-    }
 }
 
 @Composable
-fun FeedCard(item: FeedItem, index: Int, fav: Boolean, busy: Boolean, onPreview: () -> Unit, onFav: () -> Unit, onUse: () -> Unit) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay((index % 8) * 40L); visible = true }
-    AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 5 }) {
+fun YmFeedCard(item: FeedItem, index: Int, fav: Boolean, busy: Boolean, onPreview: () -> Unit, onFav: () -> Unit, onUse: () -> Unit) {
+    YmStagger(index) {
         Card(shape = RoundedCornerShape(22.dp)) {
             Column {
-                Box(Modifier.fillMaxWidth().aspectRatio(.8f).clickable { onPreview() }.background(Brush.linearGradient(listOf(GreenDark, Color(0xFF2F9E62)))), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(0.8f).clickable { onPreview() }
+                        .background(Brush.linearGradient(listOf(YmGreenDark, Color(0xFF2F9E62)))),
+                    contentAlignment = Alignment.Center
+                ) {
                     if (item.thumb.isNotBlank()) {
                         AsyncImage(item.thumb, null, Modifier.fillMaxSize().blur(18.dp), contentScale = ContentScale.Crop)
                         AsyncImage(item.thumb, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     } else Text(item.creator.take(1).uppercase().ifBlank { "Y" }, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Icon(Icons.Filled.PlayArrow, "Preview", tint = Color.White, modifier = Modifier.size(42.dp).background(Color.Black.copy(.35f), CircleShape).padding(8.dp))
-                    if (item.duration.isNotBlank()) Text(item.duration, color = Color.White, fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color.Black.copy(.55f), RoundedCornerShape(99.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+                    Icon(
+                        Icons.Filled.PlayArrow, "Preview", tint = Color.White,
+                        modifier = Modifier.size(42.dp).background(Color.Black.copy(0.35f), CircleShape).padding(8.dp)
+                    )
+                    if (item.duration.isNotBlank()) Text(
+                        item.duration, color = Color.White, fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                            .background(Color.Black.copy(0.55f), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
                 Column(Modifier.padding(12.dp)) {
                     Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -365,9 +1072,15 @@ fun FeedCard(item: FeedItem, index: Int, fav: Boolean, busy: Boolean, onPreview:
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = onUse, enabled = !busy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)) {
-                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Gunakan")
+                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                            else Text("Gunakan")
                         }
-                        IconButton(onClick = onFav) { Icon(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit", tint = if (fav) Color(0xFFFFC400) else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        IconButton(onClick = onFav) {
+                            Icon(
+                                if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit",
+                                tint = if (fav) Color(0xFFFFC400) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -376,58 +1089,142 @@ fun FeedCard(item: FeedItem, index: Int, fav: Boolean, busy: Boolean, onPreview:
 }
 
 @Composable
-fun SkeletonGrid() {
+fun YmSkeletonGrid() {
     val transition = rememberInfiniteTransition(label = "skel")
-    val alpha by transition.animateFloat(.35f, .75f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
-    LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(6) { Box(Modifier.aspectRatio(.62f).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))) }
-    }
-}
-@Composable fun ErrorState(msg: String, retry: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Filled.CloudOff, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.error)
-        Text(msg, modifier = Modifier.padding(vertical = 14.dp)); Button(onClick = retry) { Text("Coba Lagi") }
-    }
-}
-@Composable fun EmptyState(title: String, sub: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Filled.FolderOpen, null, Modifier.size(52.dp), tint = Green)
-        Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp)); Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val alpha by transition.animateFloat(0.35f, 0.75f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    LazyVerticalGrid(
+        GridCells.Fixed(2), contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(6) {
+            Column {
+                Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(0.8f).height(14.dp).clip(RoundedCornerShape(99.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(99.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ForYouScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<FeedItem>>(emptyList()) }; var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }; var using by remember { mutableStateOf(false) }
+fun YmErrorState(msg: String, retryLabel: String = "Coba Lagi", retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.CloudOff, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.error)
+        Text(msg, modifier = Modifier.padding(vertical = 14.dp))
+        Button(onClick = retry, shape = RoundedCornerShape(99.dp)) { Text(retryLabel) }
+    }
+}
+
+@Composable
+fun YmEmptyState(title: String, sub: String) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.FolderOpen, null, Modifier.size(52.dp), tint = YmGreen)
+        Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+        Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun YmForYouScreen(api: Api, db: AppDb, online: Boolean, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<FeedItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var using by remember { mutableStateOf(false) }
     val prefs by ctx.dataStore.data.collectAsState(initial = null)
-    val muted = prefs?.get(Prefs.muted) ?: false; val likes = prefs?.get(Prefs.likes) ?: emptySet(); val favs = prefs?.get(Prefs.favs) ?: emptySet()
-    LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { api.feed("", 1).first.filter { it.previewUrl.isNotBlank() || it.tiktokUrl.isNotBlank() } } }
-            .onSuccess { items = it }.onFailure { error = it.message }
+    val muted = prefs?.get(Prefs.muted) ?: false
+    val likes = prefs?.get(Prefs.likes) ?: emptySet()
+    val favs = prefs?.get(Prefs.favs) ?: emptySet()
+
+    suspend fun load() {
+        loading = true; error = null
+        runCatching {
+            ymTimed(YmLogCat.Api, "Muat For You", "feed video", "Periksa koneksi lalu ketuk Coba Lagi") {
+                withContext(Dispatchers.IO) {
+                    api.feed("", 1).first.filter { it.previewUrl.isNotBlank() || it.tiktokUrl.isNotBlank() }
+                }
+            }
+        }.onSuccess { items = it }.onFailure { error = it.message ?: "Gagal memuat For You" }
         loading = false
     }
+    LaunchedEffect(Unit) { load() }
+
     Box(Modifier.fillMaxSize().background(Color(0xFF050806))) {
         when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Mint) }
-            error != null -> ErrorState(error!!) { }
-            items.isEmpty() -> EmptyState("For You kosong", "Coba buka Finder dulu.")
+            loading -> Column(
+                Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                CircularProgressIndicator(color = YmMint)
+                Spacer(Modifier.height(12.dp))
+                Text("Menyiapkan For You…", color = Color.White)
+            }
+            error != null && items.isEmpty() -> YmErrorState(
+                if (!online) "Offline. For You butuh koneksi internet." else error!!
+            ) { scope.launch { load() } }
+            items.isEmpty() -> YmEmptyState("For You kosong", "Coba buka Finder dulu, lalu kembali ke sini.")
             else -> {
                 val pager = rememberPagerState(pageCount = { items.size })
-                VerticalPager(pager, Modifier.fillMaxSize()) { page ->
-                    val item = items[page]; val active = pager.currentPage == page
-                    ForYouPage(api, item, active, muted, likes.contains(item.id), favs.contains(item.id),
+                VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                    val item = items[page]
+                    val active = pager.currentPage == page
+                    YmForYouPage(
+                        api, item, active, muted, likes.contains(item.id), favs.contains(item.id),
                         onMute = { scope.launch { ctx.dataStore.edit { it[Prefs.muted] = !muted } } },
-                        onLike = { scope.launch { ctx.dataStore.edit { p -> val s = (p[Prefs.likes] ?: emptySet()).toMutableSet(); if (!s.add(item.id)) s.remove(item.id); p[Prefs.likes] = s } } },
-                        onFav = { scope.launch { ctx.dataStore.edit { p -> val s = (p[Prefs.favs] ?: emptySet()).toMutableSet(); if (!s.add(item.id)) s.remove(item.id); p[Prefs.favs] = s } } },
+                        onLike = {
+                            scope.launch {
+                                ctx.dataStore.edit { p ->
+                                    val s = (p[Prefs.likes] ?: emptySet()).toMutableSet()
+                                    if (!s.add(item.id)) s.remove(item.id)
+                                    p[Prefs.likes] = s
+                                }
+                            }
+                        },
+                        onFav = {
+                            scope.launch {
+                                ctx.dataStore.edit { p ->
+                                    val s = (p[Prefs.favs] ?: emptySet()).toMutableSet()
+                                    if (!s.add(item.id)) s.remove(item.id)
+                                    p[Prefs.favs] = s
+                                }
+                            }
+                        },
                         onShare = { shareText(ctx, item.tiktokUrl.ifBlank { item.presetLink }) },
-                        onUse = { using = true; scope.launch { runCatching { importFeedItem(ctx, api, db, item) }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Gagal") }; using = false } })
+                        onUse = {
+                            if (!using) {
+                                using = true
+                                scope.launch {
+                                    runCatching {
+                                        ymTimed(YmLogCat.Import, "Pakai preset For You", item.title,
+                                            "Swipe ke preset lain, atau import dari Finder") {
+                                            importFeedItem(ctx, api, db, item)
+                                        }
+                                    }.onSuccess { open(it) }
+                                        .onFailure { toast(it.message ?: "Gagal memakai preset") }
+                                    using = false
+                                }
+                            }
+                        }
+                    )
                 }
                 Row(Modifier.align(Alignment.TopStart).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("For You", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    if (using) CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), color = Mint, strokeWidth = 2.dp)
+                    if (using) {
+                        CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), color = YmMint, strokeWidth = 2.dp)
+                        Text("Mengimport preset…", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
         }
@@ -435,106 +1232,317 @@ fun ForYouScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (Stri
 }
 
 @Composable
-fun ForYouPage(api: Api, item: FeedItem, active: Boolean, muted: Boolean, liked: Boolean, fav: Boolean,
-               onMute: () -> Unit, onLike: () -> Unit, onFav: () -> Unit, onShare: () -> Unit, onUse: () -> Unit) {
+fun YmForYouPage(
+    api: Api, item: FeedItem, active: Boolean, muted: Boolean, liked: Boolean, fav: Boolean,
+    onMute: () -> Unit, onLike: () -> Unit, onFav: () -> Unit, onShare: () -> Unit, onUse: () -> Unit
+) {
     val ctx = LocalContext.current
-    var url by remember(item.id) { mutableStateOf(if (item.previewUrl.isNotBlank()) api.videoProxy(item.previewUrl, item.tiktokUrl) else "") }
+    var url by remember(item.id) {
+        mutableStateOf(if (item.previewUrl.isNotBlank()) api.videoProxy(item.previewUrl, item.tiktokUrl) else "")
+    }
+    var resolving by remember(item.id) { mutableStateOf(false) }
+    var userPaused by remember(item.id) { mutableStateOf(false) }
+    var heartPulse by remember(item.id) { mutableIntStateOf(0) }
     LaunchedEffect(active, item.id) {
-        if (active && url.isBlank() && item.tiktokUrl.isNotBlank()) {
-            val fresh = withContext(Dispatchers.IO) { runCatching { api.preview(item.tiktokUrl) }.getOrDefault("") }
+        if (active && url.isBlank() && item.tiktokUrl.isNotBlank() && !resolving) {
+            resolving = true
+            val fresh = runCatching {
+                ymTimed(YmLogCat.Media, "Cari preview video", item.title,
+                    "Swipe ke preset berikutnya; thumbnail tetap ditampilkan") {
+                    withContext(Dispatchers.IO) { api.preview(item.tiktokUrl) }
+                }
+            }.getOrDefault("")
             if (fresh.isNotBlank()) url = api.videoProxy(fresh, item.tiktokUrl)
+            resolving = false
         }
     }
     Box(Modifier.fillMaxSize()) {
         if (item.thumb.isNotBlank()) AsyncImage(item.thumb, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(.42f)))
-        if (url.isNotBlank()) {
-            val player = remember(item.id) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(0.42f)))
+        if (url.isNotBlank() && active) {
+            val player = remember(item.id, url) {
                 val ds = OkHttpDataSource.Factory(api.client)
                 ExoPlayer.Builder(ctx).build().apply {
-                    setMediaSource(ProgressiveMediaSource.Factory(ds).createMediaSource(MediaItem.fromUri(url)))
-                    repeatMode = Player.REPEAT_MODE_ONE; prepare()
+                    setMediaSource(
+                        androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(ds)
+                            .createMediaSource(MediaItem.fromUri(url))
+                    )
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    prepare()
                 }
             }
-            DisposableEffect(item.id) { onDispose { player.release() } }
-            LaunchedEffect(active, muted, url) {
-                if (player.currentMediaItem?.localConfiguration?.uri?.toString() != url) {
-                    val ds = OkHttpDataSource.Factory(api.client)
-                    player.setMediaSource(ProgressiveMediaSource.Factory(ds).createMediaSource(MediaItem.fromUri(url))); player.prepare()
+            DisposableEffect(player) {
+                onDispose {
+                    YmLog.add(YmLogCat.Media, "Preview video ditutup", item.title, "OK")
+                    player.release()
                 }
+            }
+            LaunchedEffect(active, muted, userPaused) {
                 player.volume = if (muted) 0f else 1f
-                if (active) player.play() else player.pause()
+                if (active && !userPaused) player.play() else player.pause()
             }
-            AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
-                modifier = Modifier.fillMaxSize().padding(bottom = 92.dp, top = 54.dp).clip(RoundedCornerShape(18.dp)))
+            AndroidView(
+                factory = {
+                    PlayerView(it).apply {
+                        this.player = player; useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
+                modifier = Modifier.fillMaxSize().padding(bottom = 92.dp, top = 54.dp).clip(RoundedCornerShape(18.dp))
+            )
             var pos by remember(item.id) { mutableFloatStateOf(0f) }
-            LaunchedEffect(active) { while (active) { val d = player.duration; if (d > 0) pos = player.currentPosition.toFloat() / d; delay(250) } }
-            LinearProgressIndicator(progress = { pos.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)),
-                color = Color(0xFF8CD99F), trackColor = Color.White.copy(.25f))
-        } else if (item.thumb.isNotBlank()) AsyncImage(item.thumb, item.title, Modifier.fillMaxSize().padding(bottom = 92.dp, top = 54.dp), contentScale = ContentScale.Fit)
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 84.dp, bottom = 96.dp)) {
+            var scrubbing by remember(item.id) { mutableStateOf(false) }
+            LaunchedEffect(active, scrubbing) {
+                while (active && !scrubbing) {
+                    val d = player.duration
+                    if (d > 0) pos = (player.currentPosition.toFloat() / d).coerceIn(0f, 1f)
+                    delay(200)
+                }
+            }
+            Slider(
+                value = pos,
+                onValueChange = { scrubbing = true; pos = it },
+                onValueChangeFinished = {
+                    val d = player.duration
+                    if (d > 0) player.seekTo((pos * d).toLong())
+                    scrubbing = false
+                },
+                valueRange = 0f..1f,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 78.dp, start = 16.dp, end = 16.dp).fillMaxWidth(),
+                colors = SliderDefaults.colors(thumbColor = Color(0xFF8CD99F), activeTrackColor = Color(0xFF8CD99F))
+            )
+            if (userPaused) Icon(
+                Icons.Filled.PlayArrow, "Putar", tint = Color.White,
+                modifier = Modifier.align(Alignment.Center).size(76.dp)
+                    .background(Color.Black.copy(0.45f), CircleShape).padding(16.dp)
+            )
+        } else if (item.thumb.isNotBlank()) {
+            AsyncImage(item.thumb, item.title, Modifier.fillMaxSize().padding(bottom = 92.dp, top = 54.dp), contentScale = ContentScale.Fit)
+            if (resolving) CircularProgressIndicator(
+                Modifier.align(Alignment.Center), color = YmMint
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().padding(bottom = 140.dp, top = 54.dp, end = 84.dp)
+                .pointerInput(item.id) {
+                    detectTapGestures(
+                        onTap = { userPaused = !userPaused },
+                        onDoubleTap = { heartPulse++; if (!liked) onLike() }
+                    )
+                }
+        )
+        if (heartPulse > 0) {
+            var heartTarget by remember(heartPulse) { mutableFloatStateOf(0.5f) }
+            LaunchedEffect(heartPulse) { heartTarget = 1.15f }
+            val heartScale by animateFloatAsState(heartTarget, spring(dampingRatio = 0.45f), label = "heart")
+            Icon(
+                Icons.Filled.Favorite, null, tint = Color(0xFFFF4D6D),
+                modifier = Modifier.align(Alignment.Center).size(92.dp).scale(heartScale)
+            )
+            LaunchedEffect(heartPulse) { delay(650); heartPulse = 0 }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 84.dp, bottom = 112.dp)) {
             Text(item.creator, color = Color.White, fontWeight = FontWeight.Bold)
             Text(item.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.description.isNotBlank()) Text(item.description, color = Color.White.copy(.82f), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+            if (item.description.isNotBlank()) Text(
+                item.description, color = Color.White.copy(0.82f), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, fontSize = 13.sp
+            )
         }
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 104.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            RailButton(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, "Suara", Color.White, onMute)
-            RailButton(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Suka", if (liked) Color(0xFFFF4D6D) else Color.White, onLike)
-            RailButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit", if (fav) Color(0xFFFFD740) else Color.White, onFav)
-            RailButton(Icons.Filled.Share, "Bagikan", Color.White, onShare)
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 112.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            YmRailButton(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, "Suara", Color.White, onMute)
+            YmRailButton(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Suka", if (liked) Color(0xFFFF4D6D) else Color.White, onLike)
+            YmRailButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit", if (fav) Color(0xFFFFD740) else Color.White, onFav)
+            YmRailButton(Icons.Filled.Share, "Bagikan", Color.White, onShare)
         }
-        Button(onClick = onUse, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().height(54.dp), shape = RoundedCornerShape(99.dp)) {
-            Text("Gunakan Preset", fontWeight = FontWeight.Bold)
-        }
+        Button(
+            onClick = onUse, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(99.dp)
+        ) { Text("Gunakan Preset", fontWeight = FontWeight.Bold) }
     }
 }
-@Composable fun RailButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+
+@Composable
+fun YmRailButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick, Modifier.size(50.dp).background(Color.Black.copy(.45f), CircleShape)) { Icon(icon, label, tint = tint) }
+        IconButton(onClick, Modifier.size(50.dp).background(Color.Black.copy(0.45f), CircleShape)) {
+            Icon(icon, label, tint = tint)
+        }
         Text(label, color = Color.White, fontSize = 11.sp)
     }
 }
 
 @Composable
-fun PresetScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val presets by db.presets().all().collectAsState(initial = emptyList())
-    var tab by remember { mutableStateOf(0) }; var link by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+fun YmPresetScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val presetsState by db.presets().all().collectAsState(initial = null)
+    val presets = presetsState.orEmpty()
+    val prefs by ctx.dataStore.data.collectAsState(initial = null)
+    val finderFavs = prefs?.get(Prefs.favs) ?: emptySet()
+    var tab by remember { mutableIntStateOf(0) }
+    var link by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<PresetEntity?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { busy = true; scope.launch { runCatching { importFile(ctx, db, uri) }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Import gagal") }; busy = false } }
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                runCatching {
+                    ymTimed(YmLogCat.Import, "Import file preset", "XML/ZIP",
+                        "Pastikan file adalah preset Alight Motion (.xml/.zip)") { importFile(ctx, db, uri) }
+                }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Import gagal") }
+                busy = false
+            }
+        }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Preset Saya") { FilledTonalIconButton(onClick = { picker.launch(arrayOf("application/xml", "text/xml", "application/zip", "*/*")) }) { Icon(Icons.Filled.Add, "Import") } }
+        YmTopBar("Preset Saya") {
+            FilledTonalIconButton(onClick = {
+                picker.launch(arrayOf("application/xml", "text/xml", "application/zip", "*/*"))
+            }) { Icon(Icons.Filled.Add, "Import preset") }
+        }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Library", "Favorit").forEachIndexed { i, s -> FilterChip(tab == i, { tab = i }, label = { Text(s) }) }
+            listOf("Library (${presets.size})", "Favorit (${presets.count { it.favorite }})").forEachIndexed { i, s ->
+                FilterChip(tab == i, { tab = i }, label = { Text(s) })
+            }
         }
         Card(Modifier.padding(16.dp), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Import dari link", fontWeight = FontWeight.Bold)
-                OutlinedTextField(link, { link = it }, placeholder = { Text("Link preset / TikTok") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(16.dp))
+                OutlinedTextField(
+                    link, { link = it }, placeholder = { Text("Link preset / TikTok") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), shape = RoundedCornerShape(16.dp),
+                    enabled = !busy,
+                    trailingIcon = {
+                        if (link.isNotEmpty()) IconButton(onClick = { link = "" }) { Icon(Icons.Filled.Close, "Hapus link") }
+                    }
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { busy = true; scope.launch { runCatching { importFromLink(ctx, api, db, link.trim()) }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Import gagal") }; busy = false } },
-                        enabled = !busy && link.isNotBlank(), modifier = Modifier.weight(1f)) { Text(if (busy) "Memproses…" else "Import Link") }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("Import File") }
+                    Button(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    ymTimed(YmLogCat.Import, "Import dari link", "Preset Saya",
+                                        "Periksa link masih aktif, atau import file XML/ZIP") {
+                                        importFromLink(ctx, api, db, link.trim())
+                                    }
+                                }.onSuccess { open(it) }.onFailure { toast(it.message ?: "Import gagal") }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy && link.isNotBlank(), modifier = Modifier.weight(1f).height(50.dp),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        else Text("Import Link")
+                    }
+                    OutlinedButton(
+                        onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
+                        modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(99.dp)
+                    ) { Text("Import File") }
                 }
             }
         }
-        val shown = if (tab == 1) presets.filter { it.favorite } else presets
-        if (shown.isEmpty()) EmptyState("Belum ada preset", "Import dulu untuk memulai.")
-        else LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(shown, key = { it.id }) { p ->
-                Card(shape = RoundedCornerShape(22.dp)) {
-                    Column {
-                        Box(Modifier.fillMaxWidth().aspectRatio(.8f).clickable { open(p) }.background(Brush.linearGradient(listOf(GreenDark, Color(0xFF2F9E62)))), contentAlignment = Alignment.Center) {
-                            if (p.thumb.isNotBlank()) AsyncImage(p.thumb, p.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp))
+        OutlinedTextField(
+            search, { search = it }, placeholder = { Text("Cari di library…") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, "Hapus pencarian") }
+            },
+            singleLine = true, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(99.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        val shown = presets
+            .filter { tab == 0 || it.favorite }
+            .filter { search.isBlank() || it.title.contains(search, true) || it.creator.contains(search, true) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                presetsState == null -> YmSkeletonGrid()
+                shown.isEmpty() && search.isNotBlank() ->
+                    YmEmptyState("Tidak ketemu di library", "Coba kata lain atau hapus pencarian.")
+                shown.isEmpty() && tab == 1 ->
+                    YmEmptyState("Belum ada favorit", "Ketuk bintang pada preset untuk menyimpannya di sini. Favorit Finder: ${finderFavs.size} item.")
+                shown.isEmpty() ->
+                    YmEmptyState("Belum ada preset", "Import dulu untuk memulai.")
+                else -> LazyVerticalGrid(
+                    GridCells.Fixed(2), contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(shown, key = { it.id }) { p ->
+                        Card(shape = RoundedCornerShape(22.dp)) {
+                            Column {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(0.8f).clickable { open(p) }
+                                        .background(Brush.linearGradient(listOf(YmGreenDark, Color(0xFF2F9E62)))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (p.thumb.isNotBlank()) AsyncImage(p.thumb, p.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp))
+                                }
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(p.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${p.layerCount} layer · ${p.creator.ifBlank { "lokal" }}",
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                                    )
+                                    Row {
+                                        IconButton(onClick = {
+                                            scope.launch { db.presets().setFav(p.id, !p.favorite) }
+                                        }) {
+                                            Icon(
+                                                if (p.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit",
+                                                tint = if (p.favorite) Color(0xFFFFC400) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(onClick = { pendingDelete = p }) { Icon(Icons.Filled.Delete, "Hapus preset") }
+                                        Spacer(Modifier.weight(1f))
+                                        TextButton(onClick = { open(p) }) { Text("Buka") }
+                                    }
+                                }
+                            }
                         }
-                        Column(Modifier.padding(12.dp)) {
-                            Text(p.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text("${p.layerCount} layer · ${p.creator}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            Row {
-                                IconButton(onClick = { scope.launch { db.presets().setFav(p.id, !p.favorite) } }) { Icon(if (p.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit", tint = if (p.favorite) Color(0xFFFFC400) else MaterialTheme.colorScheme.onSurfaceVariant) }
-                                IconButton(onClick = { scope.launch { db.presets().delete(p.id); File(p.xmlPath).parentFile?.deleteRecursively(); toast("Preset dihapus") } }) { Icon(Icons.Filled.Delete, "Hapus") }
+                    }
+                }
+            }
+            pendingDelete?.let { p ->
+                BackHandler { pendingDelete = null }
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(0.45f)).clickable { pendingDelete = null },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Card(Modifier.fillMaxWidth().padding(12.dp).clickable { }, shape = RoundedCornerShape(28.dp)) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Hapus preset ini?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(
+                                "\"${p.title}\" dan file medianya dihapus dari HP. Tindakan ini tidak bisa dibatalkan.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = { pendingDelete = null }, modifier = Modifier.weight(1f).height(52.dp),
+                                    shape = RoundedCornerShape(99.dp)
+                                ) { Text("Batal") }
+                                Button(
+                                    onClick = {
+                                        pendingDelete = null
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                db.presets().delete(p.id)
+                                                File(p.xmlPath).parentFile?.deleteRecursively()
+                                            }
+                                            YmLog.add(YmLogCat.Ui, "Preset dihapus", p.title, "OK")
+                                            toast("Preset dihapus")
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(99.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) { Text("Hapus", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -544,103 +1552,992 @@ fun PresetScreen(api: Api, db: AppDb, open: (PresetEntity) -> Unit, toast: (Stri
     }
 }
 
-@Composable
-fun PlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var scene by remember(preset.id) { mutableStateOf<Scene?>(null) }; var error by remember { mutableStateOf<String?>(null) }
-    var playing by remember { mutableStateOf(false) }; var timeMs by remember { mutableLongStateOf(0) }
-    var replaced by remember { mutableStateOf<android.graphics.Bitmap?>(null) }; var cropScale by remember { mutableFloatStateOf(1f) }
-    var showWarnings by remember { mutableStateOf(false) }; var showExport by remember { mutableStateOf(false) }
-    val glView = remember(preset.id) { GlPlayerView(ctx) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            val bmp = runCatching { ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            withContext(Dispatchers.Main) { replaced = bmp; glView.replacedBitmap = bmp; if (bmp == null) toast("Foto/video tidak bisa dibaca sebagai gambar") }
-        }
+private fun ymFxSupported(short: String): Boolean = FxCatalog.resolve(short) != null || FxCatalog.resolve("com.alightcreative.effects." + short) != null || FxCatalog.resolve("com.alightcreative." + short) != null
+
+enum class YmEditorPanel(val label: String) {
+    None(""), Layers("Layer"), Effects("Efek"), Media("Foto/Video"), Audio("Audio"), Export("Export"), Warnings("Peringatan")
+}
+
+data class YmMediaSlot(val layerId: String, val label: String, val kind: String, val src: String)
+
+fun ymCropBitmap(src: Bitmap, ratio: Float?, zoom: Float, offsetX: Float, offsetY: Float): Bitmap {
+    var targetW = src.width
+    var targetH = src.height
+    if (ratio != null && ratio > 0f) {
+        if (src.width.toFloat() / src.height > ratio) targetW = (src.height * ratio).roundToInt()
+        else targetH = (src.width / ratio).roundToInt()
     }
-    LaunchedEffect(preset.id) {
-        runCatching { withContext(Dispatchers.IO) { PresetParser.parse(File(preset.xmlPath).readText()) } }
-            .onSuccess { scene = it; glView.scene = it; glView.mediaDir = File(preset.mediaDir) }
-            .onFailure { error = it.message }
+    targetW = (targetW / zoom).roundToInt().coerceIn(16, src.width)
+    targetH = (targetH / zoom).roundToInt().coerceIn(16, src.height)
+    val maxX = src.width - targetW
+    val maxY = src.height - targetH
+    val x = ((maxX / 2f) + offsetX * (maxX / 2f)).roundToInt().coerceIn(0, maxX)
+    val y = ((maxY / 2f) + offsetY * (maxY / 2f)).roundToInt().coerceIn(0, maxY)
+    return runCatching { Bitmap.createBitmap(src, x, y, targetW, targetH) }.getOrDefault(src)
+}
+
+fun ymDecodeBitmap(ctx: Context, uri: Uri): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+}
+
+fun ymVideoPoster(ctx: Context, uri: Uri): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(ctx, uri)
+        retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+    } catch (e: Exception) {
+        YmLog.error(YmLogCat.Media, "Ambil poster video", "video pilihan", e,
+            "Coba video MP4 lain; poster dipakai sebagai gambar diam di preview")
+        null
+    } finally {
+        runCatching { retriever.release() }
     }
-    LaunchedEffect(playing, scene) {
-        var last = System.currentTimeMillis()
-        while (playing && scene != null) {
-            delay(16); val now = System.currentTimeMillis(); timeMs += now - last; last = now
-            if (timeMs >= scene!!.totalMs) { timeMs = scene!!.totalMs; playing = false }
-            glView.timeMs = timeMs
-        }
+}
+
+fun ymApplySlotBitmap(glView: GlPlayerView, slot: YmMediaSlot, index: Int, bmp: Bitmap): String {
+    val methods = listOf("setReplacedBitmapForLayer", "replaceLayerBitmap", "setLayerBitmap", "setMediaBitmap")
+    for (name in methods) {
+        val ok = runCatching {
+            val m = glView.javaClass.methods.firstOrNull {
+                it.name == name && it.parameterTypes.size == 2 &&
+                    it.parameterTypes[0] == String::class.java && it.parameterTypes[1] == Bitmap::class.java
+            } ?: return@runCatching false
+            m.invoke(glView, slot.layerId, bmp)
+            true
+        }.getOrDefault(false)
+        if (ok) return "engine per-layer"
     }
-    DisposableEffect(preset.id) { onDispose { glView.onPause(); glView.release() } }
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B100C))) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Kembali", tint = Color.White) }
-            Column(Modifier.weight(1f)) {
-                Text(scene?.title ?: preset.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${scene?.layers?.size ?: preset.layerCount} layer · OpenGL ES 3", color = Mint, fontSize = 12.sp)
-            }
-            IconButton(onClick = { showWarnings = true }) { Icon(Icons.Filled.Warning, "Peringatan", tint = Color(0xFFFFD740)) }
-            Button(onClick = { showExport = true }, shape = RoundedCornerShape(99.dp)) { Text("Export") }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
-            if (error != null) Text(error!!, color = Color.White, modifier = Modifier.padding(20.dp))
-            else AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize().scale(cropScale))
-        }
-        Column(Modifier.padding(16.dp)) {
-            val total = scene?.totalMs ?: preset.durationMs.coerceAtLeast(1)
-            Slider(value = timeMs.toFloat(), onValueChange = { timeMs = it.toLong(); glView.timeMs = timeMs }, valueRange = 0f..total.toFloat(),
-                colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatMs(timeMs), color = Color.White, fontSize = 12.sp)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { timeMs = 0; glView.timeMs = 0 }) { Icon(Icons.Filled.SkipPrevious, "Awal", tint = Color.White) }
-                FilledIconButton(onClick = { if (timeMs >= total) timeMs = 0; playing = !playing }, Modifier.size(56.dp)) {
-                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
-                }
-                IconButton(onClick = { timeMs = total; glView.timeMs = total }) { Icon(Icons.Filled.SkipNext, "Akhir", tint = Color.White) }
-                Spacer(Modifier.weight(1f)); Text(formatMs(total), color = Color.White, fontSize = 12.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-                Button(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)) { Icon(Icons.Filled.Image, null); Spacer(Modifier.width(6.dp)); Text("Ganti Foto") }
-                OutlinedButton(onClick = { cropScale = if (cropScale >= 1.6f) 1f else cropScale + .2f }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Icon(Icons.Filled.Crop, null); Spacer(Modifier.width(6.dp)); Text("Crop ${"%.1f".format(cropScale)}x") }
-            }
-            if (scene?.warnings?.isNotEmpty() == true) Text("${scene!!.warnings.size} peringatan efek/media — ketuk ikon kuning untuk detail.", color = Color(0xFFFFE9C9), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        }
-    }
-    if (showWarnings) AlertDialog(onDismissRequest = { showWarnings = false }, title = { Text("Peringatan preset") },
-        text = { LazyColumn(Modifier.heightIn(max = 360.dp)) { items(scene?.warnings ?: listOf("Tidak ada peringatan.")) { Text("• $it", modifier = Modifier.padding(vertical = 4.dp)) } } },
-        confirmButton = { Button(onClick = { showWarnings = false }) { Text("Tutup") } })
-    if (showExport) AlertDialog(onDismissRequest = { showExport = false }, title = { Text("Export native") },
-        text = { Text("Export MP4 MediaCodec belum diaktifkan di native v1.0.0 karena belum terverifikasi di HP. Tidak ada file palsu atau downgrade diam-diam. Untuk export persis setting, pakai YouMotion web dulu.") },
-        confirmButton = { Button(onClick = { showExport = false }) { Text("Mengerti") } })
+    val mapOk = runCatching {
+        val field = glView.javaClass.fields.firstOrNull { it.name == "replacedBitmaps" } ?: return@runCatching false
+        @Suppress("UNCHECKED_CAST")
+        val map = field.get(glView) as? MutableMap<String, Bitmap> ?: return@runCatching false
+        map[slot.layerId] = bmp
+        true
+    }.getOrDefault(false)
+    if (mapOk) return "engine per-layer"
+    glView.replacedBitmap = bmp
+    return if (index == 0) "slot utama" else "slot utama (engine multi-media belum tersedia)"
+}
+
+fun ymApplyHiddenLayers(glView: GlPlayerView, hiddenIds: Set<String>): Boolean {
+    val bySet = runCatching {
+        val m = glView.javaClass.methods.firstOrNull {
+            it.name == "setHiddenLayerIds" && it.parameterTypes.size == 1
+        } ?: return@runCatching false
+        m.invoke(glView, hiddenIds)
+        true
+    }.getOrDefault(false)
+    if (bySet) return true
+    return runCatching {
+        val field = glView.javaClass.fields.firstOrNull { it.name == "hiddenLayerIds" } ?: return@runCatching false
+        @Suppress("UNCHECKED_CAST")
+        val set = field.get(glView) as? MutableSet<String> ?: return@runCatching false
+        set.clear(); set.addAll(hiddenIds)
+        true
+    }.getOrDefault(false)
 }
 
 @Composable
-fun AboutScreen(api: Api) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> Unit, onDebug: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scene by remember(preset.id) { mutableStateOf<Scene?>(null) }
+    var error by remember(preset.id) { mutableStateOf<String?>(null) }
+    var reloadKey by remember(preset.id) { mutableIntStateOf(0) }
+    var playing by remember(preset.id) { mutableStateOf(false) }
+    var scrubbing by remember(preset.id) { mutableStateOf(false) }
+    var timeMs by remember(preset.id) { mutableLongStateOf(0) }
+    var speed by remember(preset.id) { mutableFloatStateOf(1f) }
+    var loop by remember(preset.id) { mutableStateOf(true) }
+    var panel by remember(preset.id) { mutableStateOf(YmEditorPanel.None) }
+    var selectedLayerId by remember(preset.id) { mutableStateOf<String?>(null) }
+    var hiddenIds by remember(preset.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var fpsLabel by remember(preset.id) { mutableStateOf("-") }
+    val glView = remember(preset.id) { GlPlayerView(ctx) }
+
+    val slots = remember(scene) {
+        val layers = scene?.layers.orEmpty()
+        val mediaLayers = layers.filter {
+            it.tag == "image" || it.tag == "video" || it.fillType == "media"
+        }.distinctBy { it.id + it.src }
+        if (mediaLayers.isEmpty()) listOf(YmMediaSlot("utama", "Foto 1", "image", ""))
+        else {
+            var foto = 0; var video = 0
+            mediaLayers.map { layer ->
+                if (layer.tag == "video") { video++; YmMediaSlot(layer.id, "Video $video", "video", layer.src) }
+                else { foto++; YmMediaSlot(layer.id, "Foto $foto", "image", layer.src) }
+            }
+        }
+    }
+    var slotOriginals by remember(preset.id) { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var slotApplied by remember(preset.id) { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var slotStatus by remember(preset.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var cropSlot by remember(preset.id) { mutableStateOf<YmMediaSlot?>(null) }
+    var pickerSlot by remember(preset.id) { mutableStateOf<YmMediaSlot?>(null) }
+
+    var audioUri by remember(preset.id) { mutableStateOf<Uri?>(null) }
+    var audioName by remember(preset.id) { mutableStateOf("") }
+    var audioVolume by remember(preset.id) { mutableFloatStateOf(1f) }
+    var audioMuted by remember(preset.id) { mutableStateOf(false) }
+    val audioPlayer = remember(preset.id) { MediaPlayer() }
+    DisposableEffect(preset.id) {
+        onDispose {
+            runCatching { audioPlayer.stop() }
+            runCatching { audioPlayer.release() }
+            glView.onPause()
+            glView.release()
+            YmLog.add(YmLogCat.Gl, "Editor ditutup", preset.title, "OK")
+        }
+    }
+
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val slot = pickerSlot
+        if (uri != null && slot != null) {
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    if (slot.kind == "video") ymVideoPoster(ctx, uri) ?: ymDecodeBitmap(ctx, uri)
+                    else ymDecodeBitmap(ctx, uri)
+                }
+                if (bmp == null) {
+                    YmLog.add(YmLogCat.Media, "Ganti ${slot.label}", preset.title, "Gagal", null, "",
+                        "File tidak bisa dibaca sebagai gambar/poster video",
+                        "Pilih JPG/PNG, atau MP4 untuk slot video")
+                    toast("${slot.label} tidak bisa dibaca")
+                } else {
+                    slotOriginals = slotOriginals + (slot.layerId to bmp)
+                    cropSlot = slot
+                    panel = YmEditorPanel.Media
+                    YmLog.add(YmLogCat.Media, "Pilih ${slot.label}", preset.title, "OK", null,
+                        "${bmp.width}x${bmp.height}px, menunggu crop/diterapkan")
+                    toast("${slot.label} dipilih — atur crop lalu Terapkan")
+                }
+            }
+        }
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = runCatching {
+                    withContext(Dispatchers.IO) {
+                        audioPlayer.reset()
+                        audioPlayer.setDataSource(ctx, uri)
+                        audioPlayer.prepare()
+                    }
+                    true
+                }.getOrElse {
+                    YmLog.error(YmLogCat.Audio, "Muat audio", preset.title, it,
+                        "Pilih file MP3/M4A/WAV lain")
+                    false
+                }
+                if (ok) {
+                    audioUri = uri
+                    audioName = uri.lastPathSegment?.substringAfterLast('/') ?: "audio"
+                    audioPlayer.setVolume(if (audioMuted) 0f else audioVolume, if (audioMuted) 0f else audioVolume)
+                    YmLog.add(YmLogCat.Audio, "Audio dimuat", preset.title, "OK", null,
+                        "durasi ${formatMs(audioPlayer.duration.toLong())}, sinkron play/pause/seek preview")
+                    toast("Audio ditambahkan ke preview")
+                } else toast("Audio tidak bisa dimuat")
+            }
+        }
+    }
+
+    LaunchedEffect(preset.id, reloadKey) {
+        scene = null; error = null
+        runCatching {
+            ymTimed(YmLogCat.Parser, "Parse XML preset", preset.title,
+                "Import ulang preset; XML mungkin rusak atau tidak lengkap") {
+                withContext(Dispatchers.IO) { PresetParser.parse(File(preset.xmlPath).readText()) }
+            }
+        }.onSuccess { parsed ->
+            scene = parsed
+            glView.scene = parsed
+            glView.mediaDir = File(preset.mediaDir)
+            glView.timeMs = 0
+            timeMs = 0
+            val effects = parsed.layers.flatMap { it.effects }
+            val unsupported = effects.filter { !ymFxSupported(it) }.distinct()
+            val textLayers = parsed.layers.count { it.tag == "text" }
+            val fontProps = parsed.layers.flatMap { it.props.keys }.filter { it.contains("font", true) }.distinct()
+            YmLog.add(YmLogCat.Parser, "Scene siap", parsed.title, "OK", null,
+                "${parsed.w}x${parsed.h}, ${parsed.fps}fps, ${formatMs(parsed.totalMs)}, ${parsed.layers.size} layer, ${parsed.media.size} media")
+            YmLog.add(YmLogCat.Effect, "Inventaris efek", parsed.title,
+                if (unsupported.isEmpty()) "OK" else "Peringatan", null,
+                "${effects.size} efek, ${effects.count { ymFxSupported(it) }} didukung, belum: ${unsupported.joinToString().ifBlank { "-" }}",
+                if (unsupported.isEmpty()) "" else "Efek di luar daftar native dilewati engine",
+                if (unsupported.isEmpty()) "" else "Lihat panel Efek; hasil preview bisa berbeda dari Alight Motion")
+            YmLog.add(YmLogCat.Font, "Inventaris teks/font", parsed.title, "OK", null,
+                "$textLayers layer teks, properti font: ${fontProps.joinToString().ifBlank { "tidak ada" }}")
+            if (parsed.warnings.isNotEmpty()) {
+                YmLog.add(YmLogCat.Parser, "Peringatan preset", parsed.title, "Peringatan", null,
+                    parsed.warnings.take(5).joinToString(" | "),
+                    "Ada efek/media yang belum didukung native",
+                    "Ketuk ikon peringatan; canvas tetap terlihat di panel bawah")
+            }
+        }.onFailure { error = it.message ?: "Preset tidak bisa dibaca" }
+    }
+
+    fun seekTo(ms: Long) {
+        val total = scene?.totalMs ?: preset.durationMs.coerceAtLeast(1)
+        timeMs = ms.coerceIn(0, total)
+        glView.timeMs = timeMs
+        if (audioUri != null) runCatching { audioPlayer.seekTo(timeMs.toInt().coerceAtMost(audioPlayer.duration)) }
+    }
+    fun setPlaying(next: Boolean) {
+        val total = scene?.totalMs ?: preset.durationMs.coerceAtLeast(1)
+        if (next && timeMs >= total) seekTo(0)
+        playing = next
+        if (audioUri != null) runCatching {
+            if (next) audioPlayer.start() else audioPlayer.pause()
+        }
+        YmLog.add(YmLogCat.Gl, if (next) "Play" else "Pause", preset.title, "OK", null,
+            "posisi ${formatMs(timeMs)}, kecepatan ${speed}x")
+    }
+
+    LaunchedEffect(playing, speed, scene, scrubbing) {
+        if (!playing || scene == null || scrubbing) return@LaunchedEffect
+        var last = System.currentTimeMillis()
+        var frames = 0
+        var fpsWindowStart = last
+        while (playing) {
+            delay(16)
+            val now = System.currentTimeMillis()
+            val dt = (now - last).coerceIn(0, 100)
+            last = now
+            frames++
+            if (now - fpsWindowStart >= 2000) {
+                val fps = frames * 1000f / (now - fpsWindowStart)
+                fpsLabel = "%.0f".format(fps)
+                YmLog.add(YmLogCat.Perf, "FPS transport/GL", preset.title, "OK", null,
+                    "%.1f fps, posisi ${formatMs(timeMs)}, kecepatan ${speed}x".format(fps))
+                frames = 0; fpsWindowStart = now
+            }
+            val total = scene!!.totalMs
+            var next = timeMs + (dt * speed).toLong()
+            if (next >= total) {
+                if (loop) {
+                    next = 0
+                    if (audioUri != null) runCatching { audioPlayer.seekTo(0); audioPlayer.start() }
+                } else {
+                    next = total
+                    playing = false
+                    if (audioUri != null) runCatching { audioPlayer.pause() }
+                }
+            }
+            timeMs = next
+            glView.timeMs = next
+        }
+    }
+
+    BackHandler(enabled = panel != YmEditorPanel.None) { panel = YmEditorPanel.None }
+
+    val total = scene?.totalMs ?: preset.durationMs.coerceAtLeast(1)
+    val frameMs = if ((scene?.fps ?: 60) > 0) 1000L / (scene?.fps ?: 60) else 16L
+
+    @Composable
+    fun CanvasArea(modifier: Modifier) {
+        Box(
+            modifier.clip(RoundedCornerShape(22.dp)).background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                error != null -> Column(
+                    Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Filled.Warning, null, tint = Color(0xFFFFD740), modifier = Modifier.size(44.dp))
+                    Text("Preset tidak bisa dibuka", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(error!!, color = Color.White.copy(0.8f), fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onBack, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Kembali") }
+                        Button(onClick = { reloadKey++ }) { Text("Coba Lagi") }
+                    }
+                }
+                scene == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = YmMint)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Membaca layer & efek preset…", color = Color.White, fontSize = 13.sp)
+                }
+                else -> AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
+            }
+            if (scene != null) Text(
+                "${scene!!.w}×${scene!!.h} · ${scene!!.fps}fps · FPS $fpsLabel",
+                color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                    .background(Color.Black.copy(0.5f), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+    }
+
+    @Composable
+    fun Transport() {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Slider(
+                value = timeMs.toFloat(),
+                onValueChange = { scrubbing = true; seekTo(it.toLong()) },
+                onValueChangeFinished = { scrubbing = false },
+                valueRange = 0f..total.toFloat().coerceAtLeast(1f),
+                colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${formatMs(timeMs)} / ${formatMs(total)}", color = Color.White, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { seekTo(timeMs - frameMs) }) {
+                    Icon(Icons.Filled.SkipPrevious, "Frame sebelumnya", tint = Color.White)
+                }
+                FilledIconButton(onClick = { setPlaying(!playing) }, Modifier.size(56.dp)) {
+                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
+                }
+                IconButton(onClick = { seekTo(timeMs + frameMs) }) {
+                    Icon(Icons.Filled.SkipNext, "Frame berikutnya", tint = Color.White)
+                }
+                IconButton(onClick = { loop = !loop }) {
+                    Icon(Icons.Filled.Repeat, "Ulangi", tint = if (loop) YmMint else Color.White.copy(0.55f))
+                }
+                Spacer(Modifier.weight(1f))
+                Text("f${(timeMs / frameMs.coerceAtLeast(1))}", color = Color.White.copy(0.75f), fontSize = 12.sp)
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
+                    FilterChip(speed == s, { speed = s }, label = { Text("${s}x") })
+                }
+                Spacer(Modifier.width(4.dp))
+                listOf(
+                    YmEditorPanel.Layers to Icons.Filled.Layers,
+                    YmEditorPanel.Effects to Icons.Filled.AutoFixHigh,
+                    YmEditorPanel.Media to Icons.Filled.Image,
+                    YmEditorPanel.Audio to Icons.Filled.MusicNote
+                ).forEach { (p, icon) ->
+                    FilterChip(
+                        panel == p,
+                        { panel = if (panel == p) YmEditorPanel.None else p },
+                        label = { Text(p.label) },
+                        leadingIcon = { Icon(icon, null, Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun EditorPanel(modifier: Modifier) {
+        if (panel == YmEditorPanel.None) return
+        Card(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF16211A))
+        ) {
+            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(panel.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { panel = YmEditorPanel.None }) {
+                        Icon(Icons.Filled.Close, "Tutup panel", tint = Color.White)
+                    }
+                }
+                when (panel) {
+                    YmEditorPanel.Layers -> YmLayerPanel(
+                        scene = scene, total = total, timeMs = timeMs,
+                        selectedLayerId = selectedLayerId, hiddenIds = hiddenIds,
+                        onSelect = { layer ->
+                            selectedLayerId = layer.id
+                            seekTo(layer.startMs)
+                            YmLog.add(YmLogCat.Ui, "Pilih layer", layer.label.ifBlank { layer.tag }, "OK", null,
+                                "${layer.tag}, ${formatMs(layer.startMs)}-${formatMs(min(layer.endMs, total))}, ${layer.effects.size} efek")
+                        },
+                        onToggleHidden = { layer ->
+                            hiddenIds = if (layer.id in hiddenIds) hiddenIds - layer.id else hiddenIds + layer.id
+                            val applied = ymApplyHiddenLayers(glView, hiddenIds)
+                            YmLog.add(YmLogCat.Ui, "Visibilitas layer", layer.label.ifBlank { layer.tag },
+                                if (applied) "OK" else "Peringatan", null,
+                                if (layer.id in hiddenIds) "disembunyikan" else "ditampilkan",
+                                if (applied) "" else "Engine belum menyediakan API visibilitas per-layer",
+                                if (applied) "" else "Status tersimpan di UI; preview belum berubah")
+                            if (!applied) toast("Visibilitas tersimpan, engine belum mendukungnya")
+                        },
+                        onSeek = { seekTo(it) }
+                    )
+                    YmEditorPanel.Effects -> YmEffectPanel(scene)
+                    YmEditorPanel.Media -> YmMediaPanel(
+                        slots = slots, originals = slotOriginals, applied = slotApplied, status = slotStatus,
+                        cropSlot = cropSlot,
+                        onPick = { slot ->
+                            pickerSlot = slot
+                            mediaPicker.launch(if (slot.kind == "video") "video/*" else "image/*")
+                        },
+                        onCrop = { cropSlot = it },
+                        onApply = { slot, bmp ->
+                            val index = slots.indexOf(slot)
+                            val where = ymApplySlotBitmap(glView, slot, index, bmp)
+                            slotApplied = slotApplied + (slot.layerId to bmp)
+                            slotStatus = slotStatus + (slot.layerId to where)
+                            YmLog.add(YmLogCat.Media, "Terapkan ${slot.label}", preset.title,
+                                if (where.contains("belum")) "Peringatan" else "OK", null,
+                                "${bmp.width}x${bmp.height}px via $where",
+                                if (where.contains("belum")) "GlPlayerView hanya punya satu replacedBitmap" else "",
+                                if (where.contains("belum")) "Lane engine perlu API bitmap per-layer agar Foto 2/3 tampil bersamaan" else "")
+                            toast("${slot.label} diterapkan ($where)")
+                        },
+                        onReset = { slot ->
+                            slotOriginals = slotOriginals - slot.layerId
+                            slotApplied = slotApplied - slot.layerId
+                            slotStatus = slotStatus - slot.layerId
+                            if (slots.indexOf(slot) == 0) glView.replacedBitmap = null
+                            if (cropSlot == slot) cropSlot = null
+                            YmLog.add(YmLogCat.Media, "Reset ${slot.label}", preset.title, "OK")
+                        }
+                    )
+                    YmEditorPanel.Audio -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            if (audioUri == null) "Belum ada audio. Audio preview sinkron dengan play/pause/seek timeline."
+                            else "$audioName · ${formatMs(audioPlayer.duration.toLong())}",
+                            color = Color.White.copy(0.85f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)) {
+                                Icon(Icons.Filled.MusicNote, null); Spacer(Modifier.width(6.dp))
+                                Text(if (audioUri == null) "Tambah Audio" else "Ganti Audio")
+                            }
+                            if (audioUri != null) OutlinedButton(
+                                onClick = {
+                                    runCatching { audioPlayer.stop(); audioPlayer.reset() }
+                                    audioUri = null; audioName = ""
+                                    YmLog.add(YmLogCat.Audio, "Audio dihapus", preset.title, "OK")
+                                },
+                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                            ) { Text("Hapus") }
+                        }
+                        if (audioUri != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    audioMuted = !audioMuted
+                                    val v = if (audioMuted) 0f else audioVolume
+                                    runCatching { audioPlayer.setVolume(v, v) }
+                                }) {
+                                    Icon(if (audioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, "Mute audio", tint = Color.White)
+                                }
+                                Slider(
+                                    value = audioVolume,
+                                    onValueChange = {
+                                        audioVolume = it
+                                        if (!audioMuted) runCatching { audioPlayer.setVolume(it, it) }
+                                    },
+                                    valueRange = 0f..1f, modifier = Modifier.weight(1f),
+                                    colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint)
+                                )
+                                Text("${(audioVolume * 100).roundToInt()}%", color = Color.White, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    YmEditorPanel.Export -> YmExportPanel(scene, preset, toast)
+                    YmEditorPanel.Warnings -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val warnings = scene?.warnings.orEmpty()
+                        if (warnings.isEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Check, null, tint = YmMint)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Tidak ada peringatan. Semua efek/media terbaca native.", color = Color.White)
+                            }
+                        } else {
+                            Text(
+                                "${warnings.size} hal belum didukung penuh. Canvas di atas tetap terlihat; preview bisa berbeda dari Alight Motion.",
+                                color = Color(0xFFFFE9C9), fontSize = 13.sp
+                            )
+                            warnings.forEach { w ->
+                                Row {
+                                    Icon(Icons.Filled.Warning, null, tint = Color(0xFFFFD740), modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(w, color = Color.White, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                    YmEditorPanel.None -> Unit
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B100C))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Kembali", tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(scene?.title ?: preset.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${scene?.layers?.size ?: preset.layerCount} layer · OpenGL ES 3 · ${formatMs(total)}",
+                    color = YmMint, fontSize = 12.sp
+                )
+            }
+            if (BuildConfig.DEBUG) IconButton(onClick = onDebug) {
+                Icon(Icons.Filled.BugReport, "Debug Log", tint = YmMint)
+            }
+            IconButton(onClick = {
+                panel = if (panel == YmEditorPanel.Warnings) YmEditorPanel.None else YmEditorPanel.Warnings
+            }) {
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Icon(Icons.Filled.Warning, "Peringatan preset", tint = Color(0xFFFFD740))
+                    val count = scene?.warnings?.size ?: 0
+                    if (count > 0) Text(
+                        "$count", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.offset(x = 8.dp, y = (-6).dp)
+                            .background(Color(0xFFFFD740), CircleShape).padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Button(
+                onClick = { panel = if (panel == YmEditorPanel.Export) YmEditorPanel.None else YmEditorPanel.Export },
+                shape = RoundedCornerShape(99.dp)
+            ) { Text("Export") }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth > maxHeight && maxWidth > 640.dp) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        CanvasArea(Modifier.weight(1f).fillMaxWidth())
+                        Transport()
+                    }
+                    if (panel != YmEditorPanel.None) EditorPanel(Modifier.width(360.dp).fillMaxHeight())
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    CanvasArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
+                    Transport()
+                    if (panel != YmEditorPanel.None) EditorPanel(Modifier.heightIn(max = 340.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun YmLayerPanel(
+    scene: Scene?, total: Long, timeMs: Long, selectedLayerId: String?, hiddenIds: Set<String>,
+    onSelect: (Layer) -> Unit, onToggleHidden: (Layer) -> Unit, onSeek: (Long) -> Unit
+) {
+    if (scene == null) {
+        Text("Layer belum terbaca.", color = Color.White.copy(0.8f))
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "${scene.layers.size} layer · ketuk layer untuk lompat ke awalnya · ketuk bar timeline untuk seek",
+            color = Color.White.copy(0.75f), fontSize = 12.sp
+        )
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().heightIn(max = 150.dp).clip(RoundedCornerShape(16.dp))
+                .background(Color.Black.copy(0.35f))
+                .pointerInput(total) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeek((frac * total).toLong())
+                    }
+                }
+                .padding(10.dp)
+        ) {
+            val widthDp = maxWidth
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                scene.layers.take(10).forEach { layer ->
+                    val startFrac = (layer.startMs.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val endFrac = (min(layer.endMs, total).toFloat() / total.coerceAtLeast(1)).coerceIn(startFrac, 1f)
+                    Box(Modifier.fillMaxWidth().height(12.dp)) {
+                        Box(
+                            Modifier.offset(x = widthDp * startFrac)
+                                .width((widthDp * (endFrac - startFrac)).coerceAtLeast(6.dp))
+                                .height(12.dp).clip(RoundedCornerShape(99.dp))
+                                .background(
+                                    when {
+                                        layer.id in hiddenIds -> Color.White.copy(0.25f)
+                                        layer.id == selectedLayerId -> YmMint
+                                        layer.tag == "text" -> Color(0xFFFFD740)
+                                        layer.tag == "video" -> Color(0xFF64B5F6)
+                                        else -> YmGreen
+                                    }
+                                )
+                                .clickable { onSelect(layer) }
+                        )
+                    }
+                }
+                if (scene.layers.size > 10) Text(
+                    "+${scene.layers.size - 10} layer lain di daftar bawah",
+                    color = Color.White.copy(0.6f), fontSize = 11.sp
+                )
+            }
+            val playheadFrac = (timeMs.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
+            Box(
+                Modifier.offset(x = widthDp * playheadFrac).width(2.dp).height((min(scene.layers.size, 10) * 16 + 6).dp)
+                    .background(Color.White)
+            )
+        }
+        scene.layers.forEachIndexed { index, layer ->
+            val activeNow = timeMs in layer.startMs..min(layer.endMs, total)
+            Card(
+                Modifier.fillMaxWidth().clickable { onSelect(layer) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (layer.id == selectedLayerId) Color(0xFF23402E) else Color(0xFF1D2A20)
+                )
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(10.dp).background(
+                            if (activeNow && layer.id !in hiddenIds) YmMint else Color.White.copy(0.3f), CircleShape
+                        )
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            layer.label.ifBlank { "${layer.tag} ${index + 1}" },
+                            color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${layer.tag} · ${formatMs(layer.startMs)}–${formatMs(min(layer.endMs, total))}" +
+                                (if (layer.effects.isNotEmpty()) " · ${layer.effects.size} efek" else "") +
+                                (if (layer.content.isNotBlank()) " · \"${layer.content.take(28)}\"" else ""),
+                            color = Color.White.copy(0.65f), fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = { onToggleHidden(layer) }) {
+                        Icon(
+                            if (layer.id in hiddenIds || layer.hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            "Tampilkan/sembunyikan layer", tint = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun YmEffectPanel(scene: Scene?) {
+    if (scene == null) {
+        Text("Efek belum terbaca.", color = Color.White.copy(0.8f))
+        return
+    }
+    val withEffects = scene.layers.filter { it.effects.isNotEmpty() }
+    val all = scene.layers.flatMap { it.effects }
+    val unsupported = all.filter { !ymFxSupported(it) }.distinct()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "${all.size} efek", color = Color(0xFF00210F), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.background(YmMint, RoundedCornerShape(99.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            Text(
+                "${all.count { ymFxSupported(it) }} didukung", color = Color.White, fontSize = 12.sp,
+                modifier = Modifier.background(YmGreen, RoundedCornerShape(99.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            if (unsupported.isNotEmpty()) Text(
+                "${unsupported.size} belum", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.background(Color(0xFFFFD740), RoundedCornerShape(99.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+        if (withEffects.isEmpty()) Text("Preset ini tidak memakai efek.", color = Color.White.copy(0.8f))
+        withEffects.forEach { layer ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(layer.label.ifBlank { layer.tag }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    layer.effects.forEach { effect ->
+                        val supported = ymFxSupported(effect)
+                        Row(
+                            Modifier.background(
+                                if (supported) YmGreen else Color(0xFF5D4037), RoundedCornerShape(99.dp)
+                            ).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (supported) Icons.Filled.Check else Icons.Filled.Warning, null,
+                                tint = if (supported) Color.White else Color(0xFFFFD740),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(effect, color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (unsupported.isNotEmpty()) Text(
+            "Efek bertanda kuning dilewati engine native; layer-nya tetap tampil tanpa efek itu.",
+            color = Color(0xFFFFE9C9), fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+fun YmMediaPanel(
+    slots: List<YmMediaSlot>, originals: Map<String, Bitmap>, applied: Map<String, Bitmap>,
+    status: Map<String, String>, cropSlot: YmMediaSlot?,
+    onPick: (YmMediaSlot) -> Unit, onCrop: (YmMediaSlot) -> Unit,
+    onApply: (YmMediaSlot, Bitmap) -> Unit, onReset: (YmMediaSlot) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Foto/video utama diganti per slot. Video memakai poster frame pertamanya di preview native.",
+            color = Color.White.copy(0.75f), fontSize = 12.sp
+        )
+        slots.forEach { slot ->
+            val original = originals[slot.layerId]
+            val appliedBmp = applied[slot.layerId]
+            Card(
+                Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1D2A20))
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val thumb = appliedBmp ?: original
+                        if (thumb != null) Image(thumb.asImageBitmap(), slot.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else Icon(
+                            if (slot.kind == "video") Icons.Filled.Movie else Icons.Filled.Image,
+                            null, tint = YmMint
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(slot.label, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                appliedBmp != null -> "Diterapkan ${appliedBmp.width}×${appliedBmp.height} · ${status[slot.layerId] ?: ""}"
+                                original != null -> "Dipilih ${original.width}×${original.height} · belum diterapkan"
+                                slot.src.isNotBlank() -> "Media bawaan preset"
+                                else -> "Belum diganti"
+                            },
+                            color = Color.White.copy(0.65f), fontSize = 12.sp
+                        )
+                    }
+                }
+                Row(
+                    Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = { onPick(slot) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)) {
+                        Text(if (original == null) "Ganti" else "Ganti Lagi")
+                    }
+                    if (original != null) OutlinedButton(
+                        onClick = { onCrop(slot) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Filled.Crop, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Crop")
+                    }
+                    if (original != null) IconButton(onClick = { onReset(slot) }) {
+                        Icon(Icons.Filled.Refresh, "Reset ${slot.label}", tint = Color.White)
+                    }
+                }
+            }
+            if (cropSlot == slot && original != null) {
+                YmCropEditor(slot, original) { cropped -> onApply(slot, cropped) }
+            }
+        }
+    }
+}
+
+@Composable
+fun YmCropEditor(slot: YmMediaSlot, original: Bitmap, onApply: (Bitmap) -> Unit) {
+    var ratioLabel by remember(slot.layerId, original) { mutableStateOf("Asli") }
+    var zoom by remember(slot.layerId, original) { mutableFloatStateOf(1f) }
+    var offsetX by remember(slot.layerId, original) { mutableFloatStateOf(0f) }
+    var offsetY by remember(slot.layerId, original) { mutableFloatStateOf(0f) }
+    val ratio = when (ratioLabel) {
+        "9:16" -> 9f / 16f; "4:5" -> 4f / 5f; "1:1" -> 1f; "16:9" -> 16f / 9f; else -> null
+    }
+    val preview = remember(original, ratio, zoom, offsetX, offsetY) {
+        ymCropBitmap(original, ratio, zoom, offsetX, offsetY)
+    }
+    Card(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101A12))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Crop ${slot.label}", color = Color.White, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    preview.asImageBitmap(), "Pratinjau crop ${slot.label}",
+                    Modifier.fillMaxWidth().aspectRatio(
+                        (preview.width.toFloat() / preview.height.coerceAtLeast(1)).coerceIn(0.3f, 3f)
+                    ),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Text(
+                "Hasil ${preview.width}×${preview.height}px · rasio $ratioLabel · zoom ${"%.1f".format(zoom)}x",
+                color = Color.White.copy(0.7f), fontSize = 12.sp
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Asli", "9:16", "4:5", "1:1", "16:9").forEach { label ->
+                    FilterChip(ratioLabel == label, { ratioLabel = label }, label = { Text(label) })
+                }
+            }
+            Text("Zoom", color = Color.White, fontSize = 12.sp)
+            Slider(zoom, { zoom = it }, valueRange = 1f..3f,
+                colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint))
+            Text("Geser kiri–kanan", color = Color.White, fontSize = 12.sp)
+            Slider(offsetX, { offsetX = it }, valueRange = -1f..1f,
+                colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint))
+            Text("Geser atas–bawah", color = Color.White, fontSize = 12.sp)
+            Slider(offsetY, { offsetY = it }, valueRange = -1f..1f,
+                colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { ratioLabel = "Asli"; zoom = 1f; offsetX = 0f; offsetY = 0f },
+                    modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(99.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text("Reset Crop") }
+                Button(
+                    onClick = {
+                        YmLog.add(YmLogCat.Media, "Crop ${slot.label}", "editor", "OK", null,
+                            "rasio $ratioLabel, zoom ${"%.1f".format(zoom)}x, hasil ${preview.width}x${preview.height}px")
+                        onApply(preview)
+                    },
+                    modifier = Modifier.weight(1.3f).height(50.dp), shape = RoundedCornerShape(99.dp)
+                ) { Text("Terapkan", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+fun YmExportPanel(scene: Scene?, preset: PresetEntity, toast: (String) -> Unit) {
+    var resolution by remember(preset.id) { mutableStateOf("720") }
+    var fps by remember(preset.id, scene?.fps) { mutableIntStateOf(scene?.fps ?: 60) }
+    var bitrate by remember(preset.id) { mutableIntStateOf(12) }
+    val exporterReady = remember {
+        listOf(
+            "com.youmotion.dev.ExportEngine", "com.youmotion.dev.YmExporter", "com.youmotion.dev.Exporter",
+            "com.youmotion.dev.MediaCodecExporter", "com.youmotion.dev.VideoExporter"
+        ).any { runCatching { Class.forName(it) }.isSuccess }
+    }
+    val totalSec = (scene?.totalMs ?: preset.durationMs) / 1000f
+    val estimateMb = bitrate * totalSec / 8f
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Export MP4 lokal", color = Color.White, fontWeight = FontWeight.Bold)
+        Text("Resolusi", color = Color.White.copy(0.75f), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("360", "540", "720", "1080", "Asli").forEach { r ->
+                FilterChip(resolution == r, { resolution = r }, label = { Text(r) })
+            }
+        }
+        Text("FPS", color = Color.White.copy(0.75f), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(24, 30, 60).forEach { f ->
+                FilterChip(fps == f, { fps = f }, label = { Text("$f") })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Bitrate", color = Color.White.copy(0.75f), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("$bitrate Mbps", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = bitrate.toFloat(), onValueChange = { bitrate = it.roundToInt() },
+            valueRange = 4f..40f, steps = 35,
+            colors = SliderDefaults.colors(thumbColor = YmMint, activeTrackColor = YmMint)
+        )
+        Text(
+            "Perkiraan ukuran ±${"%.1f".format(estimateMb)} MB untuk ${"%.1f".format(totalSec)} detik" +
+                (if (estimateMb > 50f) " — di atas batas 50MB, turunkan bitrate/resolusi." else "."),
+            color = if (estimateMb > 50f) Color(0xFFFFB74D) else Color.White.copy(0.75f), fontSize = 12.sp
+        )
+        HorizontalDivider(color = Color.White.copy(0.15f))
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                if (exporterReady) Icons.Filled.Check else Icons.Filled.Warning, null,
+                tint = if (exporterReady) YmMint else Color(0xFFFFD740), modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (exporterReady)
+                    "Engine export MediaCodec terdeteksi, tapi sumber frame offscreen dari player belum terhubung dan hasil MP4 belum terverifikasi di HP. Tombol belum diaktifkan; tidak ada file palsu."
+                else
+                    "Export MP4 MediaCodec belum aktif di native 1.0.0 karena belum terverifikasi di HP. Setting di atas tersimpan sebagai pilihanmu; tidak ada downgrade diam-diam. Untuk export persis setting, pakai YouMotion web dulu.",
+                color = Color.White.copy(0.88f), fontSize = 13.sp
+            )
+        }
+        Button(
+            onClick = {
+                YmLog.add(YmLogCat.Export, "Export diminta", preset.title, "Peringatan", null,
+                    "${resolution}p ${fps}fps ${bitrate}Mbps, perkiraan ${"%.1f".format(estimateMb)}MB",
+                    "Engine export native belum terverifikasi di HP",
+                    "Export lewat YouMotion web, atau tunggu build native dengan export terverifikasi")
+                toast("Export native belum aktif — pakai YouMotion web dulu")
+            },
+            modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(99.dp)
+        ) { Text("Export MP4", fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+fun YmAboutScreen(api: Api, toast: (String) -> Unit, onDebug: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs by ctx.dataStore.data.collectAsState(initial = null)
     var ping by remember { mutableStateOf("Mengecek…") }
-    LaunchedEffect(Unit) { ping = withContext(Dispatchers.IO) { runCatching { val j = api.ping(); "Backend v${j.optString("version")} nyala" }.getOrElse { "Backend belum terjangkau" } } }
+    var cacheBytes by remember { mutableLongStateOf(-1L) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+
+    suspend fun refreshCache() {
+        cacheBytes = withContext(Dispatchers.IO) {
+            ctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+    }
+    LaunchedEffect(Unit) {
+        ping = runCatching {
+            ymTimed(YmLogCat.Api, "Ping backend", "About", "Periksa koneksi lalu buka ulang About") {
+                withContext(Dispatchers.IO) { api.ping() }
+            }.let { "Backend v${it.optString("version")} nyala" }
+        }.getOrElse { "Backend belum terjangkau" }
+        refreshCache()
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { TopBar("About") }
+        item { YmTopBar("About") }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.logo), "YouMotion", Modifier.size(150.dp).clip(RoundedCornerShape(38.dp)))
                 Text("YouMotion", fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 Text("Versi 1.0.0 · Native Kotlin", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(ping, color = Green, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(ping, color = YmGreen, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                if (BuildConfig.DEBUG) Text(
+                    "Build debug — Debug Log aktif", color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
         item {
             Card(Modifier.padding(horizontal = 16.dp), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Dibuat oleh Yamzzdev", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Button(onClick = { openUrl(ctx, Secret.portfolio()) }, Modifier.fillMaxWidth()) { Text("Portofolio Yamzzdev") }
-                    OutlinedButton(onClick = { openUrl(ctx, Secret.github()) }, Modifier.fillMaxWidth()) { Text("GitHub Yamzzdev") }
+                    Button(onClick = { openUrl(ctx, Secret.portfolio()) }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(99.dp)) {
+                        Text("Portofolio Yamzzdev")
+                    }
+                    OutlinedButton(onClick = { openUrl(ctx, Secret.github()) }, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(99.dp)) {
+                        Text("GitHub Yamzzdev")
+                    }
                 }
             }
         }
+        item { YmAccountCard(api, toast) }
         item {
             Card(Modifier.padding(horizontal = 16.dp), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -648,17 +2545,131 @@ fun AboutScreen(api: Api) {
                     Text("Tema", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap").forEach { (v, label) ->
-                            FilterChip((prefs?.get(Prefs.theme) ?: "system") == v, { scope.launch { ctx.dataStore.edit { it[Prefs.theme] = v } } }, label = { Text(label) })
+                            FilterChip(
+                                (prefs?.get(Prefs.theme) ?: "system") == v,
+                                {
+                                    scope.launch { ctx.dataStore.edit { it[Prefs.theme] = v } }
+                                    YmLog.add(YmLogCat.Ui, "Tema diganti", label, "OK")
+                                },
+                                label = { Text(label) }
+                            )
                         }
                     }
                     Text("Kualitas preview", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("360", "540", "720", "Asli").forEach { q ->
-                            FilterChip((prefs?.get(Prefs.quality) ?: "540") == q, { scope.launch { ctx.dataStore.edit { it[Prefs.quality] = q } } }, label = { Text(q) })
+                            FilterChip(
+                                (prefs?.get(Prefs.quality) ?: "540") == q,
+                                {
+                                    scope.launch { ctx.dataStore.edit { it[Prefs.quality] = q } }
+                                    YmLog.add(YmLogCat.Ui, "Kualitas preview diganti", q, "Peringatan", null,
+                                        "Pilihan tersimpan",
+                                        "Engine preview belum membaca setting kualitas",
+                                        "Kualitas diterapkan saat engine mendukungnya; preview saat ini mengikuti resolusi preset")
+                                },
+                                label = { Text(q) }
+                            )
                         }
                     }
-                    OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { ctx.cacheDir.deleteRecursively() } }, Modifier.fillMaxWidth()) { Text("Bersihkan cache") }
-                    Text("Package com.youmotion.dev · OpenGL ES 3 · Media3 · Room", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Kualitas tersimpan sebagai pilihan; preview native saat ini mengikuti resolusi preset.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Suara For You", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (prefs?.get(Prefs.muted) == true) "Mute" else "Nyala",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                            )
+                        }
+                        FilterChip(
+                            prefs?.get(Prefs.muted) != true,
+                            { scope.launch { ctx.dataStore.edit { it[Prefs.muted] = false } } },
+                            label = { Text("Nyala") }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        FilterChip(
+                            prefs?.get(Prefs.muted) == true,
+                            { scope.launch { ctx.dataStore.edit { it[Prefs.muted] = true } } },
+                            label = { Text("Mute") }
+                        )
+                    }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cache aplikasi", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (cacheBytes < 0) "Menghitung…" else ymFormatBytes(cacheBytes),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { confirmClearCache = true }, enabled = !clearing,
+                            shape = RoundedCornerShape(99.dp)
+                        ) { Text(if (clearing) "Membersihkan…" else "Bersihkan") }
+                    }
+                    if (confirmClearCache) {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "Hapus cache ${if (cacheBytes >= 0) ymFormatBytes(cacheBytes) else ""}? Preset di library tidak ikut terhapus.",
+                                    fontSize = 13.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedButton(
+                                        onClick = { confirmClearCache = false },
+                                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)
+                                    ) { Text("Batal") }
+                                    Button(
+                                        onClick = {
+                                            confirmClearCache = false; clearing = true
+                                            scope.launch {
+                                                val before = cacheBytes
+                                                withContext(Dispatchers.IO) {
+                                                    ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                                                }
+                                                refreshCache(); clearing = false
+                                                YmLog.add(YmLogCat.Perf, "Cache dibersihkan", "About", "OK", null,
+                                                    "sebelum ${ymFormatBytes(before.coerceAtLeast(0))}, sesudah ${ymFormatBytes(cacheBytes.coerceAtLeast(0))}")
+                                                toast("Cache dibersihkan")
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(99.dp)
+                                    ) { Text("Hapus Cache") }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "Package com.youmotion.dev · OpenGL ES 3 · Media3 · Room",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        if (BuildConfig.DEBUG) item {
+            Card(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clickable { onDebug() },
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(46.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(15.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Filled.BugReport, null, tint = MaterialTheme.colorScheme.error) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Debug Log", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(
+                            "${YmLog.entries.size} catatan · route, API, import, parser, efek, GL, media, audio, export, crash",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, "Buka Debug Log")
                 }
             }
         }
@@ -666,73 +2677,471 @@ fun AboutScreen(api: Api) {
             Card(Modifier.padding(horizontal = 16.dp), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Yang bisa dilakukan", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    listOf("Finder dan For You dari backend YouMotion", "Import link, XML, dan ZIP preset", "Player native OpenGL dengan timeline", "Library lokal, favorit, ganti foto dan crop dasar").forEach { Text("• $it") }
+                    listOf(
+                        "Finder dan For You dari backend YouMotion",
+                        "Import link, XML, dan ZIP preset",
+                        "Player native OpenGL dengan timeline, layer, dan panel efek",
+                        "Library lokal, favorit, ganti foto/video per slot, crop, audio preview"
+                    ).forEach { Text("• $it") }
                 }
             }
         }
     }
 }
 
-fun formatMs(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
-fun openUrl(ctx: android.content.Context, url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-fun shareText(ctx: android.content.Context, text: String) {
-    if (text.isBlank()) return
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Bagikan"))
+@Composable
+fun YmAccountCard(api: Api, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf("login") }
+    var identifier by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var user by remember { mutableStateOf<AuthUser?>(null) }
+    var checked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        user = withContext(Dispatchers.IO) {
+            if (api.loadSession(ctx) == null) null
+            else runCatching { api.me(ctx) }.getOrNull()
+        }
+        checked = true
+    }
+
+    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Akun YouMotion", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            when {
+                !checked -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Mengecek sesi…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                user != null -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp).background(YmGreen, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                user!!.displayName.ifBlank { user!!.username }.take(1).uppercase(),
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(user!!.displayName.ifBlank { user!!.username }, fontWeight = FontWeight.Bold)
+                            Text(
+                                "@${user!!.username}" + if (user!!.emailVerified) " · email terverifikasi" else " · email belum terverifikasi",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                withContext(Dispatchers.IO) { runCatching { api.logout(ctx) } }
+                                user = null; busy = false
+                                YmLog.add(YmLogCat.Route, "Logout", "About", "OK")
+                                toast("Sudah logout")
+                            }
+                        },
+                        enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(99.dp)
+                    ) { Text("Logout") }
+                }
+                else -> {
+                    Text(
+                        "Akun opsional — preset lokal dan Finder tetap bisa dipakai tanpa login. Akun dipakai untuk link share preset.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(mode == "login", { mode = "login" }, label = { Text("Masuk") })
+                        FilterChip(mode == "register", { mode = "register" }, label = { Text("Daftar") })
+                    }
+                    if (mode == "login") {
+                        OutlinedTextField(
+                            identifier, { identifier = it }, label = { Text("Email atau username") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
+                        )
+                    } else {
+                        OutlinedTextField(
+                            email, { email = it }, label = { Text("Email") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                        )
+                        OutlinedTextField(
+                            username, { username = it }, label = { Text("Username") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
+                        )
+                        OutlinedTextField(
+                            displayName, { displayName = it }, label = { Text("Nama tampilan (opsional)") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                    OutlinedTextField(
+                        password, { password = it }, label = { Text("Password") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                    Button(
+                        onClick = {
+                            if (password.isBlank() || (mode == "login" && identifier.isBlank()) ||
+                                (mode == "register" && (email.isBlank() || username.isBlank()))
+                            ) {
+                                toast("Lengkapi semua kolom dulu")
+                                return@Button
+                            }
+                            busy = true
+                            scope.launch {
+                                if (mode == "login") {
+                                    runCatching {
+                                        ymTimed(YmLogCat.Route, "Login", "About",
+                                            "Periksa email/username dan password, lalu coba lagi") {
+                                            withContext(Dispatchers.IO) { api.login(ctx, identifier, password) }
+                                        }
+                                    }.onSuccess { session ->
+                                        user = session.user ?: withContext(Dispatchers.IO) {
+                                            runCatching { api.me(ctx) }.getOrNull()
+                                        }
+                                        password = ""
+                                        toast("Selamat datang${user?.let { ", @${it.username}" } ?: ""}")
+                                    }.onFailure { toast(it.message ?: "Login gagal") }
+                                } else {
+                                    runCatching {
+                                        ymTimed(YmLogCat.Route, "Register", "About",
+                                            "Periksa email/username belum dipakai, lalu coba lagi") {
+                                            withContext(Dispatchers.IO) {
+                                                api.register(email.trim(), username.trim(), password, displayName.trim())
+                                            }
+                                        }
+                                    }.onSuccess {
+                                        password = ""
+                                        mode = "login"
+                                        identifier = username
+                                        toast("Akun dibuat. Cek email untuk verifikasi, lalu masuk.")
+                                    }.onFailure { toast(it.message ?: "Register gagal") }
+                                }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        else Text(if (mode == "login") "Masuk" else "Buat Akun", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }
 
-suspend fun importFeedItem(ctx: android.content.Context, api: Api, db: AppDb, item: FeedItem): PresetEntity =
+@Composable
+fun YmDebugLogScreen(onBack: () -> Unit, toast: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var filter by remember { mutableStateOf<YmLogCat?>(null) }
+    var search by remember { mutableStateOf("") }
+    var onlyErrors by remember { mutableStateOf(false) }
+    var allLanes by remember { mutableStateOf(false) }
+    var rawLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(allLanes) {
+        if (allLanes) rawLines = withContext(Dispatchers.IO) {
+            runCatching {
+                DebugLog.exportText(ctx).substringAfter("----").lines()
+                    .map { it.trim() }.filter { it.isNotBlank() }.asReversed()
+            }.getOrDefault(emptyList())
+        }
+    }
+    var lastCrash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        lastCrash = withContext(Dispatchers.IO) {
+            runCatching {
+                File(ctx.filesDir, "debug/ym-debug.log").takeIf { it.exists() }
+                    ?.readLines()?.lastOrNull { it.contains("[CRASH]") }
+            }.getOrNull()
+        }
+        YmLog.add(YmLogCat.Route, "Debug Log dibuka", "debug", "OK", null, "${YmLog.entries.size} catatan")
+    }
+    val shown = YmLog.entries.asReversed().filter { entry ->
+        (filter == null || entry.cat == filter) &&
+            (!onlyErrors || entry.status.startsWith("Gagal") || entry.status == "Peringatan") &&
+            (search.isBlank() || entry.human().contains(search, true))
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Kembali") }
+            Column(Modifier.weight(1f)) {
+                Text("Debug Log", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Text(
+                    "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} · ${YmLog.entries.size} catatan · tersanitasi",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = {
+                clipboard.setText(AnnotatedString(DebugLog.exportText(ctx)))
+                toast("Log tersalin (tersanitasi)")
+            }) { Icon(Icons.Filled.ContentCopy, "Salin log") }
+            IconButton(onClick = { shareText(ctx, DebugLog.exportText(ctx)) }) {
+                Icon(Icons.Filled.Share, "Bagikan log")
+            }
+            IconButton(onClick = { YmLog.clear(); DebugLog.clear(); lastCrash = null; toast("Log dibersihkan") }) {
+                Icon(Icons.Filled.Delete, "Bersihkan log")
+            }
+        }
+        OutlinedTextField(
+            search, { search = it }, placeholder = { Text("Cari tahap, preset, layer, efek, error…") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Filled.Close, "Hapus pencarian") }
+            },
+            singleLine = true, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), shape = RoundedCornerShape(99.dp)
+        )
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(!allLanes, { allLanes = false }, label = { Text("UI/Editor") })
+            FilterChip(allLanes, { allLanes = true }, label = { Text("Semua lane") })
+            FilterChip(filter == null, { filter = null }, label = { Text("Semua kategori") })
+            FilterChip(onlyErrors, { onlyErrors = !onlyErrors }, label = { Text("Error saja") })
+            YmLogCat.entries.forEach { cat ->
+                val count = YmLog.entries.count { it.cat == cat }
+                FilterChip(
+                    filter == cat,
+                    { filter = if (filter == cat) null else cat },
+                    label = { Text("${cat.label} $count") }
+                )
+            }
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (lastCrash != null) item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.BugReport, null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Crash terakhir", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(YmLog.sanitize(lastCrash!!)))
+                                toast("Crash tersalin")
+                            }) { Text("Salin") }
+                        }
+                        Text(lastCrash!!, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (allLanes) {
+                val rawShown = rawLines.filter { search.isBlank() || it.contains(search, true) }
+                if (rawShown.isEmpty()) item {
+                    YmEmptyState("Timeline kosong", "Lakukan aksi dulu, lalu buka lagi Debug Log.")
+                }
+                items(rawShown) { line ->
+                    Card(shape = RoundedCornerShape(14.dp)) {
+                        Text(line, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    }
+                }
+            } else if (shown.isEmpty()) item {
+                YmEmptyState("Tidak ada catatan", "Ubah filter, atau lakukan aksi dulu (buka preset, import, play).")
+            }
+            if (!allLanes) items(shown) { entry ->
+                val isError = entry.status.startsWith("Gagal")
+                val isWarn = entry.status == "Peringatan"
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                entry.cat.label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.background(
+                                    when { isError -> MaterialTheme.colorScheme.error; isWarn -> Color(0xFFEF6C00); else -> YmGreen },
+                                    RoundedCornerShape(99.dp)
+                                ).padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(entry.atMs)),
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                entry.status + (entry.durMs?.let { " · ${it}ms" } ?: ""),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                color = when { isError -> MaterialTheme.colorScheme.error; isWarn -> Color(0xFFEF6C00); else -> YmGreen }
+                            )
+                        }
+                        Text(
+                            entry.stage + if (entry.subject.isNotBlank()) " — ${entry.subject}" else "",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (entry.detail.isNotBlank()) Text("Detail: ${entry.detail}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (entry.cause.isNotBlank()) Text("Sebab: ${entry.cause}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        if (entry.next.isNotBlank()) Text("Berikutnya: ${entry.next}", fontSize = 12.sp, color = YmGreen)
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(DebugLog.exportText(ctx)))
+                    toast("Log tersalin (tersanitasi)")
+                },
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(99.dp)
+            ) {
+                Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Salin Log")
+            }
+            Button(
+                onClick = { shareText(ctx, DebugLog.exportText(ctx)) },
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(99.dp)
+            ) {
+                Icon(Icons.Filled.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Bagikan Log")
+            }
+        }
+    }
+}
+
+fun ymFormatBytes(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024f)
+    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / (1024f * 1024f))
+    else -> "%.2f GB".format(bytes / (1024f * 1024f * 1024f))
+}
+
+fun formatMs(ms: Long): String {
+    val safe = ms.coerceAtLeast(0)
+    val s = safe / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+fun openUrl(ctx: Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        .onFailure { YmLog.error(YmLogCat.Ui, "Buka tautan", "browser", it, "Salin tautan dari About lalu buka manual") }
+}
+
+fun shareText(ctx: Context, text: String) {
+    if (text.isBlank()) return
+    runCatching {
+        ctx.startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }, "Bagikan"
+            )
+        )
+    }.onFailure { YmLog.error(YmLogCat.Ui, "Bagikan teks", "share sheet", it, "Salin manual lalu tempel ke aplikasi tujuan") }
+}
+
+suspend fun importFeedItem(ctx: Context, api: Api, db: AppDb, item: FeedItem): PresetEntity =
     saveResolved(ctx, api, db, withContext(Dispatchers.IO) { api.use(item) }, item.title, item.creator, item.thumb, item.presetLink, item.tiktokUrl)
-suspend fun importFromLink(ctx: android.content.Context, api: Api, db: AppDb, link: String): PresetEntity =
+
+suspend fun importFromLink(ctx: Context, api: Api, db: AppDb, link: String): PresetEntity =
     saveResolved(ctx, api, db, withContext(Dispatchers.IO) { api.resolve(link) }, "", "", "", link, if (link.contains("tiktok")) link else "")
 
-suspend fun saveResolved(ctx: android.content.Context, api: Api, db: AppDb, j: JSONObject, title: String, creator: String, thumb: String, presetLink: String, tiktokUrl: String): PresetEntity {
-    val xml = j.optString("xml"); if (xml.isBlank()) throw IllegalStateException(j.optString("error", "XML preset kosong"))
+suspend fun saveResolved(
+    ctx: Context, api: Api, db: AppDb, j: JSONObject, title: String, creator: String,
+    thumb: String, presetLink: String, tiktokUrl: String
+): PresetEntity {
+    val xml = j.optString("xml")
+    if (xml.isBlank()) throw IllegalStateException(j.optString("error", "XML preset kosong"))
+    val parseStart = System.currentTimeMillis()
     val scene = withContext(Dispatchers.Default) { PresetParser.parse(xml) }
+    YmLog.add(YmLogCat.Parser, "Parse XML hasil import", scene.title, "OK",
+        System.currentTimeMillis() - parseStart, "${scene.layers.size} layer, ${scene.warnings.size} peringatan")
     val id = UUID.randomUUID().toString()
     val dir = File(ctx.filesDir, "presets/$id").apply { mkdirs() }
     val xmlFile = File(dir, "scene.xml"); xmlFile.writeText(xml)
     val mediaDir = File(dir, "media").apply { mkdirs() }
     val media = j.optJSONObject("media")
     if (media != null) withContext(Dispatchers.IO) {
+        var ok = 0; var failed = 0
         media.keys().forEach { key ->
             val path = media.optString(key)
-            if (path.isNotBlank()) api.download(path, File(mediaDir, File(key).name.ifBlank { key.hashCode().toString() }))
+            if (path.isNotBlank()) {
+                val saved = api.download(path, File(mediaDir, File(key).name.ifBlank { key.hashCode().toString() }))
+                if (saved) ok++ else failed++
+            }
         }
+        YmLog.add(YmLogCat.Media, "Unduh media preset", scene.title,
+            if (failed == 0) "OK" else "Peringatan", null, "$ok berhasil, $failed gagal",
+            if (failed == 0) "" else "Sebagian media tidak terunduh",
+            if (failed == 0) "" else "Import ulang saat koneksi stabil; layer tanpa media tampil polos")
     }
-    val entity = PresetEntity(id, title.ifBlank { scene.title }, creator, thumb, xmlFile.absolutePath, mediaDir.absolutePath,
-        j.optString("presetLink").ifBlank { presetLink }, tiktokUrl, scene.layers.size, scene.totalMs, false, System.currentTimeMillis())
-    db.presets().insert(entity); return entity
+    val entity = PresetEntity(
+        id, title.ifBlank { scene.title }, creator, thumb, xmlFile.absolutePath, mediaDir.absolutePath,
+        j.optString("presetLink").ifBlank { presetLink }, tiktokUrl, scene.layers.size, scene.totalMs,
+        false, System.currentTimeMillis()
+    )
+    val saved = Library.insertPreserving(db, entity)
+    YmLog.add(YmLogCat.Import, "Preset tersimpan", saved.title, "OK", null, "${saved.layerCount} layer")
+    return saved
 }
 
-suspend fun importFile(ctx: android.content.Context, db: AppDb, uri: Uri): PresetEntity = withContext(Dispatchers.IO) {
+suspend fun importFile(ctx: Context, db: AppDb, uri: Uri): PresetEntity = withContext(Dispatchers.IO) {
     val name = uri.lastPathSegment?.substringAfterLast('/') ?: "preset"
-    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("File tidak bisa dibaca")
+    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw IllegalStateException("File tidak bisa dibaca")
     if (bytes.size > 64 * 1024 * 1024) throw IllegalStateException("File terlalu besar (maks 64MB)")
-    val id = UUID.randomUUID().toString(); val dir = File(ctx.filesDir, "presets/$id").apply { mkdirs() }
-    val mediaDir = File(dir, "media").apply { mkdirs() }; var xml: String? = null
-    if (name.endsWith(".zip", true) || name.endsWith(".alightmotion", true) || bytes.take(2).toByteArray().contentEquals(byteArrayOf(0x50, 0x4B))) {
+    val id = UUID.randomUUID().toString()
+    val dir = File(ctx.filesDir, "presets/$id").apply { mkdirs() }
+    val mediaDir = File(dir, "media").apply { mkdirs() }
+    var xml: String? = null
+    var mediaCount = 0
+    if (name.endsWith(".zip", true) || name.endsWith(".alightmotion", true) ||
+        bytes.take(2).toByteArray().contentEquals(byteArrayOf(0x50, 0x4B))
+    ) {
         ZipInputStream(bytes.inputStream()).use { zip ->
             var entry = zip.nextEntry; var count = 0
             while (entry != null && count < 1000) {
-                count++; val safe = File(entry.name).name
+                count++
+                val safe = File(entry.name).name
                 if (!entry.isDirectory && safe.isNotBlank()) {
-                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
-                    while (true) { val n = zip.read(buf); if (n <= 0) break; out.write(buf, 0, n); if (out.size() > 32 * 1024 * 1024) break }
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = zip.read(buf); if (n <= 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > 32 * 1024 * 1024) break
+                    }
                     val data = out.toByteArray()
-                    if (safe.endsWith(".xml", true) && data.size < 32 * 1024 * 1024 && (xml == null || safe.contains("scene", true) || safe.contains("project", true))) xml = data.toString(Charsets.UTF_8)
-                    else if (data.size < 32 * 1024 * 1024) File(mediaDir, safe).writeBytes(data)
+                    if (safe.endsWith(".xml", true) && data.size < 32 * 1024 * 1024 &&
+                        (xml == null || safe.contains("scene", true) || safe.contains("project", true))
+                    ) xml = data.toString(Charsets.UTF_8)
+                    else if (data.size < 32 * 1024 * 1024) { File(mediaDir, safe).writeBytes(data); mediaCount++ }
                 }
                 entry = zip.nextEntry
             }
         }
     } else xml = bytes.toString(Charsets.UTF_8)
     val sceneXml = xml ?: throw IllegalStateException("XML preset tidak ditemukan di file")
+    val parseStart = System.currentTimeMillis()
     val scene = PresetParser.parse(sceneXml)
+    YmLog.add(YmLogCat.Parser, "Parse XML file", scene.title, "OK",
+        System.currentTimeMillis() - parseStart,
+        "${scene.layers.size} layer, $mediaCount file media, ${scene.warnings.size} peringatan")
     val xmlFile = File(dir, "scene.xml"); xmlFile.writeText(sceneXml)
-    val entity = PresetEntity(id, scene.title.ifBlank { name }, "", "", xmlFile.absolutePath, mediaDir.absolutePath, "", "", scene.layers.size, scene.totalMs, false, System.currentTimeMillis())
-    db.presets().insert(entity); entity
+    val entity = PresetEntity(
+        id, scene.title.ifBlank { name }, "", "", xmlFile.absolutePath, mediaDir.absolutePath,
+        "", "", scene.layers.size, scene.totalMs, false, System.currentTimeMillis()
+    )
+    Library.insertPreserving(db, entity)
 }
-
 
 fun parseShareLink(uri: Uri?): Pair<String, String>? {
     if (uri == null || uri.scheme != "https" || uri.host != "you-motion.yamzz.tech" || uri.path != "/prst") return null

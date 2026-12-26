@@ -1,0 +1,35 @@
+[package]
+name = "youmotion-core"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.75"
+description = "YouMotion native core: preset XML parsing, keyframe easing, scene validation, cache budgeting, effect-pack verification"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "youmotion_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# JNI entry points for the Kotlin bridge. Enabled by build-android.sh;
+# host `cargo test --features jni` also compile-checks them.
+jni = ["dep:jni"]
+
+[dependencies]
+aes-gcm = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+zeroize = "1"
+jni = { version = "0.21", optional = true, default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+debug = false
+# panic must stay "unwind": the JNI layer contains panics with catch_unwind
+# so a malformed preset can never abort the host app process.
+panic = "unwind"

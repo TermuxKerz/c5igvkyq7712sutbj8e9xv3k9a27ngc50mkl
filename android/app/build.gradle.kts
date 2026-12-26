@@ -16,6 +16,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         create("release") {
@@ -29,21 +30,43 @@ android {
         }
     }
     buildTypes {
-        debug { isDebuggable = true; isMinifyEnabled = false }
+        debug {
+            isDebuggable = true; isMinifyEnabled = false
+            // debug: log timeline lengkap (CI artifact terpisah, tersanitasi)
+            buildConfigField("boolean", "QA_VERBOSE_LOG", "true")
+        }
         release {
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (System.getenv("KEYSTORE_PATH").isNullOrBlank() || !file(System.getenv("KEYSTORE_PATH")).exists()) signingConfigs.getByName("debug") else signingConfigs.getByName("release")
+            // release: log minimal/aman. Tanpa keystore secret, release terpaksa
+            // debug-signed dan CI menamai artifact-nya -DEBUGSIGNED (jujur, bukan
+            // pura-pura release signing). Set REQUIRE_RELEASE_SIGNING=1 untuk gagal keras.
+            buildConfigField("boolean", "QA_VERBOSE_LOG", "false")
+            val ks = System.getenv("KEYSTORE_PATH")
+            val hasKs = !ks.isNullOrBlank() && file(ks).exists()
+            if (!hasKs && System.getenv("REQUIRE_RELEASE_SIGNING") == "1")
+                throw GradleException("REQUIRE_RELEASE_SIGNING=1 tapi KEYSTORE_PATH tidak ada/tidak valid")
+            signingConfig = if (hasKs) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
-    splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a"); isUniversalApk = true } }
-    lint { abortOnError = false; checkReleaseBuilds = false }
+    splits { abi {
+        isEnable = true; reset()
+        // rilis: ARM64+ARM32 saja. -PqaAbi=x86_64 hanya untuk emulator CI.
+        val abis = mutableListOf("arm64-v8a", "armeabi-v7a")
+        (project.findProperty("qaAbi") as String?)?.let { abis += it }
+        include(*abis.toTypedArray()); isUniversalApk = true
+    } }
+    lint { abortOnError = false; checkReleaseBuilds = true; xmlReport = true; htmlReport = true }
+    testOptions {
+        unitTests { isReturnDefaultValues = true; isIncludeAndroidResources = true }
+        animationsDisabled = true
+    }
 }
 
 dependencies {
@@ -74,5 +97,12 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

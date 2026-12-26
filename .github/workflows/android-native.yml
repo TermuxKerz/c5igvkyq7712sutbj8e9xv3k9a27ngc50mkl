@@ -12,6 +12,39 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Gate QA murni python: katalog 315, corpus XML, source scan, render corpus,
+  # live smoke (bila secret diset). GAGAL = workflow merah, tapi job build tetap
+  # jalan supaya artifact debug tetap bisa dites manual.
+  qa-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pillow
+      - name: QA gate (katalog/corpus/source/render/api)
+        env:
+          YM_BASE_URL: ${{ secrets.YM_BASE_URL }}
+          YM_FEED_PATH: ${{ secrets.YM_FEED_PATH }}
+          YM_PING_PATH: ${{ secrets.YM_PING_PATH }}
+        run: |
+          set +e
+          python3 android/tools/qa_audit.py report 2>&1 | tee qa-report.txt
+          rc=${PIPESTATUS[0]}
+          python3 android/tools/qa_audit.py sanitize-log qa-report.txt --out qa-report-sanitized.txt || rc=1
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: YouMotion-1.0.0-qa-report
+          path: |
+            qa-report-sanitized.txt
+            android/tools/qa-out/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -24,52 +57,155 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Android SDK packages
         run: |
           SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;26.3.11579264"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Rust core test + build .so ARM64/ARM32
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --features jni 2>&1 | tee -a timeline.log
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
+          ./rust/build-android.sh 2>&1 | tee -a timeline.log
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
-      - name: Unit test + lint
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Unit test + lint (log timeline debug)
+        run: |
+          mkdir -p dist-debug dist-release
+          echo "[$(date -u +%FT%TZ)] unit+lint mulai" | tee timeline.log
+          ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace 2>&1 | tee -a timeline.log
+          rc=${PIPESTATUS[0]}
+          echo "[$(date -u +%FT%TZ)] unit+lint selesai rc=$rc" | tee -a timeline.log
+          exit $rc
       - name: Decode keystore bila secret ada
-        if: ${{ env.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-      - name: Assemble debug + release + bundle
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "keystore secret: ada" | tee -a timeline.log
+          else
+            echo "::warning::KEYSTORE_BASE64 kosong - release akan DEBUG-SIGNED dan dinamai begitu"
+            echo "keystore secret: TIDAK ADA (release debug-signed)" | tee -a timeline.log
+          fi
+      - name: Assemble debug + release + bundle (split ABI arm64+arm32+universal)
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace
-      - name: Rename + verifikasi APK
         run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-universal-debug.apk dist/YouMotion-1.0.0-debug.apk
-          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk dist/YouMotion-1.0.0-arm64-debug.apk
-          cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk dist/YouMotion-1.0.0-arm32-debug.apk
-          cp app/build/outputs/apk/release/app-universal-release.apk dist/YouMotion-1.0.0-release.apk
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk dist/YouMotion-1.0.0-arm64-release.apk
-          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk dist/YouMotion-1.0.0-arm32-release.apk
-          cp app/build/outputs/bundle/release/app-release.aab dist/YouMotion-1.0.0-release.aab
-          cd dist && sha256sum * > SHA256SUMS.txt && ls -lh
-          APK=YouMotion-1.0.0-release.apk
-          if unzip -p "$APK" 'classes*.dex' | strings | grep -qiE 'service_role|ghp_|github_pat_'; then
-            echo "::error::URL/secret plaintext ditemukan di dex release"; exit 1
+          echo "[$(date -u +%FT%TZ)] assemble mulai" | tee -a timeline.log
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --stacktrace 2>&1 | tee -a timeline.log
+          rc=${PIPESTATUS[0]}
+          echo "[$(date -u +%FT%TZ)] assemble selesai rc=$rc" | tee -a timeline.log
+          exit $rc
+      - name: Verifikasi APK/AAB + signing jujur + strings gate
+        run: |
+          set -e
+          BT="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          cp app/build/outputs/apk/debug/app-universal-debug.apk dist-debug/YouMotion-1.0.0-debug.apk
+          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk dist-debug/YouMotion-1.0.0-arm64-debug.apk
+          cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk dist-debug/YouMotion-1.0.0-arm32-debug.apk
+          # signing: cek sertifikat release apa adanya
+          CERT=$("$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-universal-release.apk | grep -i "certificate DN" | head -1 || true)
+          echo "release cert: $CERT" | tee -a timeline.log
+          SUFFIX=""
+          if echo "$CERT" | grep -qi "Android Debug"; then
+            SUFFIX="-DEBUGSIGNED"
+            echo "::warning::Release APK debug-signed (belum ada keystore rilis) - artifact dinamai -DEBUGSIGNED"
           fi
-          echo "Strings check bersih: URL backend plaintext 0"
-      - uses: actions/upload-artifact@v4
+          cp app/build/outputs/apk/release/app-universal-release.apk "dist-release/YouMotion-1.0.0-release$SUFFIX.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist-release/YouMotion-1.0.0-arm64-release$SUFFIX.apk"
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "dist-release/YouMotion-1.0.0-arm32-release$SUFFIX.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist-release/YouMotion-1.0.0-release$SUFFIX.aab"
+          # package/version gate
+          BADGING=$("$BT/aapt2" dump badging "dist-release/YouMotion-1.0.0-release$SUFFIX.apk" | head -1)
+          echo "$BADGING" | tee -a timeline.log
+          echo "$BADGING" | grep -q "name='com.youmotion.dev'" || { echo "::error::package salah"; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='1'" || { echo "::error::versionCode salah"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='1.0.0'" || { echo "::error::versionName salah"; exit 1; }
+          "$BT/apksigner" verify --verbose "dist-release/YouMotion-1.0.0-release$SUFFIX.apk" | head -5 | tee -a timeline.log
+          # mapping R8: TIDAK di-upload. Hanya hash+ukuran untuk catatan internal.
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            echo "mapping.txt sha256=$(sha256sum app/build/outputs/mapping/release/mapping.txt | cut -c1-16)… size=$(stat -c%s app/build/outputs/mapping/release/mapping.txt) (tidak dipublish)" | tee -a timeline.log
+          fi
+          # strings gate release: URL backend plaintext 0, secret 0, katalog plaintext 0
+          python3 tools/qa_audit.py apk-strings dist-release/*.apk dist-release/*.aab 2>&1 | tee -a timeline.log
+          (cd dist-debug && sha256sum *.apk > SHA256SUMS.txt && ls -lh)
+          (cd dist-release && sha256sum * > SHA256SUMS.txt && ls -lh)
+      - name: Log debug lengkap tersanitasi + log release minimal
+        run: |
+          set -e
+          # debug artifact: timeline lengkap, WAJIB lolos sanitize + log-gate
+          python3 tools/qa_audit.py sanitize-log timeline.log --out dist-debug/timeline-sanitized.log
+          python3 tools/qa_audit.py log-gate dist-debug/timeline-sanitized.log
+          # release artifact: log minimal/aman saja
+          {
+            echo "YouMotion 1.0.0 (code 1) com.youmotion.dev minSdk29 arm64-v8a+armeabi-v7a+universal"
+            echo "build: $(date -u +%FT%TZ) commit ${GITHUB_SHA::12}"
+            grep -E "release cert:|mapping.txt|GATE apk-strings" timeline.log || true
+            cat dist-release/SHA256SUMS.txt
+          } > dist-release/RELEASE-LOG.txt
+          python3 tools/qa_audit.py sanitize-log dist-release/RELEASE-LOG.txt --out dist-release/RELEASE-LOG-sanitized.txt
+          mv dist-release/RELEASE-LOG-sanitized.txt dist-release/RELEASE-LOG.txt
+          python3 tools/qa_audit.py log-gate dist-release/RELEASE-LOG.txt
+      - name: Artifact DEBUG terpisah (APK + timeline tersanitasi + laporan tes/lint)
+        uses: actions/upload-artifact@v4
         with:
-          name: YouMotion-1.0.0
-          path: android/dist/*
+          name: YouMotion-1.0.0-debug
+          path: |
+            android/dist-debug/*
+            android/app/build/reports/tests/testDebugUnitTest/**
+            android/app/build/reports/lint-results-debug.*
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/upload-artifact@v4
+      - name: Artifact RELEASE terpisah (APK/AAB + log minimal, TANPA mapping)
+        uses: actions/upload-artifact@v4
         with:
-          name: YouMotion-1.0.0-mapping
-          path: android/app/build/outputs/mapping/release/mapping.txt
+          name: YouMotion-1.0.0-release
+          path: android/dist-release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # Instrumented/UI/GL di emulator: route tab, deep link, import, frame non-blank
+  # + flicker + screenshot 6 efek. Canvas hitam = job GAGAL.
+  instrumented:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Connected test emulator API34
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            cd android && chmod +x gradlew
+            ./gradlew :app:connectedDebugAndroidTest -PqaAbi=x86_64 --stacktrace
+            adb pull /sdcard/Android/data/com.youmotion.dev/files/qa-shots ./qa-shots || echo "qa-shots tidak ada"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: YouMotion-1.0.0-instrumented
+          path: |
+            android/app/build/reports/androidTests/**
+            android/qa-shots/**
           if-no-files-found: warn
           retention-days: 14

@@ -164,7 +164,7 @@ object DebugLog {
      */
     fun sanitize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        var s = raw
+        var s = raw!!
         for (secret in Secret.scrubList()) s = s.replace(secret, "[disembunyikan]")
         s = s.replace(Regex("(?i)(authorization|bearer|token|password|passwd|secret|api[_-]?key|refresh|access_token)\\s*[:=]?\\s*\\S+"), "$1=[disembunyikan]")
         s = s.replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "[email disembunyikan]")
@@ -236,8 +236,8 @@ object DebugLog {
     fun importFail(preset: String, tahap: String, error: Throwable, cause: String = "", next: String = "") =
         log(LogCat.IMPORT, LogLevel.ERROR, "Import preset \"$preset\" berhenti di tahap $tahap",
             error = error, cause = cause, next = next.ifBlank { "Coba import ulang; kalau tetap sama, kirim ekspor log ini" })
-    fun resolver(title: String, detail: String = "", durationMs: Long? = null) =
-        log(LogCat.RESOLVER, LogLevel.INFO, title, detail, durationMs)
+    fun resolver(title: String, detail: String = "", durationMs: Long? = null, next: String = "") =
+        log(LogCat.RESOLVER, LogLevel.INFO, title, detail, durationMs, next = next)
     fun parserOk(preset: String, layers: Int, durationMs: Long) =
         log(LogCat.PARSER, LogLevel.OK, "XML preset \"$preset\" terparse", "$layers layer terbaca", durationMs,
             next = "Render frame pertama di player")

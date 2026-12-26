@@ -49,7 +49,7 @@ def cmd_catalog(a):
 
 def xml_files():
     out = []
-    for pat in ("player/data/pr/*.xml", "player/data/presets/*.xml"):
+    for pat in ("player/data/pr/*.xml", "player/data/presets/*.xml", "android/tools/corpus-synthetic.xml"):
         out += sorted(ROOT.glob(pat))
     # dedupe isi identik
     seen, uniq = set(), []

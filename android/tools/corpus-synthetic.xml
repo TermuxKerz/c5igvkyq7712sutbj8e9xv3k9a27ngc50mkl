@@ -1,0 +1,4 @@
+<scene title="qa" width="720" height="1280" totalTime="3000" fps="30" bgcolor="#FF101820">
+<shape id="1" startTime="0" endTime="3000"><fillColor value="#FF22CC88"/><effect id="com.alightcreative.effects.squeeze"/><effect id="com.alightcreative.effects.circularripple2"/><effect id="com.alightcreative.effects.lift"/><effect id="com.alightcreative.effects.stretchsegment"/><effect id="com.alightcreative.effects.lensblur2"/><effect id="com.alightcreative.fourcolorgradient"/></shape>
+<text id="2" startTime="0" endTime="3000"><content>QA</content></text>
+</scene>

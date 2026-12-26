@@ -5,8 +5,8 @@ import android.graphics.*
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.StringReader
 import java.nio.ByteBuffer
@@ -31,7 +31,7 @@ object PresetParser {
     private val supported = setOf("oscillate","oscillate3","swing","swing2","shake2","randomdisplace","fade","blink2","spin","tile","wavewarp2","exposure","satvib","hueshift","mirror","lumakey3","wipe2","stretch2","swirl4","rgbsep","offset","vignette","solidcolor","colorize","sharpen","gaussianblur","dblur","zoomblur3","motionblur3","motionblur4")
     fun parse(xml: String): Scene {
         val clean = xml.replace(Regex("&(?!amp;|lt;|gt;|quot;|apos;|#)"), "&amp;")
-        val p = Xml.newPullParser(); p.setInput(StringReader(clean))
+        val p = XmlPullParserFactory.newInstance().newPullParser(); p.setInput(StringReader(clean))
         var title = "Preset"; var w = 1080; var h = 1920; var bg = Color.BLACK; var total = 10000L; var fps = 60
         val layers = mutableListOf<Layer>(); val media = mutableMapOf<String, String>(); val warnings = mutableListOf<String>()
         var event = p.eventType

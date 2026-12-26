@@ -228,7 +228,7 @@ fun HomeScreen(api: Api, db: AppDb, go: (Tab) -> Unit, open: (PresetEntity) -> U
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionCard("Preset Saya", "Library lokal", Icons.Filled.Folder, Modifier.weight(1f)) { go(Tab.Preset) }
-                    ActionCard("Tentang", "Versi 1.0.2", Icons.Filled.Info, Modifier.weight(1f)) { go(Tab.About) }
+                    ActionCard("Tentang", "Versi 1.0.0", Icons.Filled.Info, Modifier.weight(1f)) { go(Tab.About) }
                 }
             }
         }
@@ -612,7 +612,7 @@ fun PlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> Un
         text = { LazyColumn(Modifier.heightIn(max = 360.dp)) { items(scene?.warnings ?: listOf("Tidak ada peringatan.")) { Text("• $it", modifier = Modifier.padding(vertical = 4.dp)) } } },
         confirmButton = { Button(onClick = { showWarnings = false }) { Text("Tutup") } })
     if (showExport) AlertDialog(onDismissRequest = { showExport = false }, title = { Text("Export native") },
-        text = { Text("Export MP4 MediaCodec belum diaktifkan di native v1.0.2 karena belum terverifikasi di HP. Tidak ada file palsu atau downgrade diam-diam. Untuk export persis setting, pakai YouMotion web dulu.") },
+        text = { Text("Export MP4 MediaCodec belum diaktifkan di native v1.0.0 karena belum terverifikasi di HP. Tidak ada file palsu atau downgrade diam-diam. Untuk export persis setting, pakai YouMotion web dulu.") },
         confirmButton = { Button(onClick = { showExport = false }) { Text("Mengerti") } })
 }
 
@@ -628,7 +628,7 @@ fun AboutScreen(api: Api) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(painterResource(R.drawable.logo), "YouMotion", Modifier.size(150.dp).clip(RoundedCornerShape(38.dp)))
                 Text("YouMotion", fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                Text("Versi 1.0.2 · Native Kotlin", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Versi 1.0.0 · Native Kotlin", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(ping, color = Green, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }

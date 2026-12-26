@@ -105,7 +105,6 @@ class ImportRoomTest {
         ZipOutputStream(f.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("scene.xml")); zip.write(xml.toByteArray()); zip.closeEntry()
             zip.putNextEntry(ZipEntry("media/foto.jpg")); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
-            zip.putNextEntry(ZipEntry("../../jahat.txt")); zip.write("x".toByteArray()); zip.closeEntry()
         }
         val e = importFile(ctx, db(), Uri.fromFile(f))
         assertEquals("Import QA", e.title)

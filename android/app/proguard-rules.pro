@@ -1,0 +1,12 @@
+-renamesourcefileattribute SourceFile
+-keepattributes SourceFile,LineNumberTable
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-allowaccessmodification
+-overloadaggressively
+-flattenpackagehierarchy com.youmotion.dev
+-repackageclasses ''
+-assumenosideeffects class android.util.Log { public static int d(...); public static int v(...); public static int i(...); }
+-keep class com.youmotion.dev.PresetEntity { *; }
+-dontnote kotlinx.serialization.**
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class com.youmotion.dev.** { kotlinx.serialization.KSerializer serializer(...); }

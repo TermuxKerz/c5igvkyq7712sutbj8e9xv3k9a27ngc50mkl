@@ -242,7 +242,7 @@ enum class YmTab(val label: String) { Home("Home"), Finder("Finder"), ForYou("Fo
 
 enum class YmLogCat(val label: String) {
     Route("Route"), Api("API"), Import("Import"), Parser("Parser"), Effect("Efek"), Gl("GL"),
-    Media("Media"), Audio("Audio"), Font("Font"), Export("Export"), Crash("Crash"), Perf("Performa"), Ui("UI")
+    Media("Media"), Audio("Audio"), Font("Font"), Export("Export"), Crash("Crash"), Perf("Performa"), Ui("UI"), Auth("Auth")
 }
 
 data class YmLogEntry(
@@ -302,7 +302,7 @@ object YmLog {
                 YmLogCat.Media -> LogCat.MEDIA; YmLogCat.Audio -> LogCat.AUDIO
                 YmLogCat.Font -> LogCat.FONT; YmLogCat.Export -> LogCat.EXPORT
                 YmLogCat.Crash -> LogCat.CRASH; YmLogCat.Perf -> LogCat.PERF
-                YmLogCat.Ui -> LogCat.ROUTE
+                YmLogCat.Ui -> LogCat.ROUTE; YmLogCat.Auth -> LogCat.AUTH
             }
             val level = when {
                 status.startsWith("Gagal") -> LogLevel.ERROR
@@ -557,7 +557,13 @@ fun YmWelcome(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(650); ready = true }
+    LaunchedEffect(Unit) {
+        val start = System.currentTimeMillis()
+        YmLog.add(YmLogCat.Route, "Splash/Welcome ditampilkan", "Welcome", "OK", null,
+            if (BuildConfig.DEBUG) "build debug, login bisa dilewati" else "build release")
+        delay(650); ready = true
+        YmLog.add(YmLogCat.Perf, "Splash siap", "Welcome", "OK", System.currentTimeMillis() - start)
+    }
     val logoScale by animateFloatAsState(
         if (ready) 1f else 0.82f,
         spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "logo"
@@ -592,7 +598,12 @@ fun YmWelcome(onDone: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Tanpa wajib daftar", "Akun opsional", "Preset lokal").forEach { chip ->
+                listOf(
+                        if (BuildConfig.DEBUG_LOGIN_BYPASS) "Debug: login bisa dilewati"
+                        else if (BuildConfig.AUTH_BACKEND_LIVE) "Wajib daftar"
+                        else "Akun opsional",
+                        "Preset lokal", "Finder + For You"
+                    ).forEach { chip ->
                     Text(
                         chip, color = Color(0xFF00210F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.background(YmMint, RoundedCornerShape(99.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
@@ -626,6 +637,33 @@ fun YmWelcome(onDone: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = YmMint, contentColor = Color(0xFF00210F))
             ) {
                 Text(if (ready) "Mulai Sekarang" else "Memuat…", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            if (BuildConfig.DEBUG_LOGIN_BYPASS) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (saving) return@OutlinedButton
+                        saving = true
+                        scope.launch {
+                            runCatching {
+                                ctx.dataStore.edit {
+                                    it[Prefs.started] = true
+                                    it[Prefs.debugSession] = true
+                                }
+                            }.onFailure {
+                                YmLog.error(YmLogCat.Auth, "Simpan sesi debug lokal", "Welcome", it,
+                                    "Tetap masuk untuk sesi ini; coba lagi dari About bila perlu")
+                            }
+                            YmLog.add(YmLogCat.Auth, "Login dilewati (Debug)", "Sesi debug lokal", "OK", null,
+                                "Tidak ada token server; fitur akun/share tetap butuh login asli",
+                                "", "Akhiri sesi debug dari About bila ingin tes login")
+                            onDone()
+                        }
+                    },
+                    enabled = ready && !saving,
+                    modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(99.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text("Lewati (Debug)", fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -2176,6 +2214,7 @@ fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> 
             }
             collectFx(parsed.layers)
             val unsupported = effects.filter { !ymFxSupported(it) }.distinct()
+            DebugLog.memory(ctx, "scene preset siap")
             YmLog.add(YmLogCat.Parser, "Scene siap", parsed.title, "OK", null,
                 "${parsed.w}x${parsed.h}, ${parsed.fps}fps, ${formatMs(parsed.totalMs)}, ${parsed.layers.size} layer, ${parsed.media.size} media, ${specs.size} track audio")
             YmLog.add(YmLogCat.Effect, "Inventaris efek", parsed.title,
@@ -2252,7 +2291,11 @@ fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> 
             last = now
             frames++
             if (now - fpsWindowStart >= 500_000_000L) {
-                fpsLabel = (frames * 2).toString()
+                val fps = frames * 2.0
+                fpsLabel = fps.toInt().toString()
+                if (BuildConfig.DEBUG && frames > 0) {
+                    DebugLog.glFps(fps, 1000.0 / fps, preset.title, "${scene?.w ?: 0}x${scene?.h ?: 0}")
+                }
                 frames = 0
                 fpsWindowStart = now
             }
@@ -2344,6 +2387,7 @@ fun YmPlayerScreen(preset: PresetEntity, onBack: () -> Unit, toast: (String) -> 
         exportPhase = "Menyiapkan encoder…"
         exportError = null
         exportSummary = null
+        DebugLog.memory(ctx, "export dimulai")
         YmLog.add(YmLogCat.Export, "Export dimulai", preset.title, "OK", null,
             "${outW}x$outH ${outFps}fps ${exportBitrate}Mbps, ${tracks.size} track audio, " +
                 "estimasi ${ymFormatBytes(ymExportEstimateBytes(parsed.totalMs, exportBitrate, tracks.isNotEmpty()))}")
@@ -3705,6 +3749,8 @@ fun YmAccountCard(api: Api, toast: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<AuthUser?>(null) }
     var checked by remember { mutableStateOf(false) }
+    val prefs by ctx.dataStore.data.collectAsState(initial = null)
+    val debugSession = BuildConfig.DEBUG_LOGIN_BYPASS && prefs?.get(Prefs.debugSession) == true
 
     LaunchedEffect(Unit) {
         user = withContext(Dispatchers.IO) {
@@ -3722,6 +3768,26 @@ fun YmAccountCard(api: Api, toast: (String) -> Unit) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("Mengecek sesi…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                debugSession && user == null -> {
+                    Text("Sesi debug lokal aktif", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Login dilewati hanya di build debug. Tidak ada token server; share preset dan fitur akun tetap butuh login asli.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching { ctx.dataStore.edit { it[Prefs.debugSession] = false } }
+                                YmLog.add(YmLogCat.Auth, "Sesi debug lokal diakhiri", "About", "OK")
+                                busy = false
+                                toast("Sesi debug diakhiri")
+                            }
+                        },
+                        enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(99.dp)
+                    ) { Text("Akhiri Sesi Debug") }
                 }
                 user != null -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3759,9 +3825,32 @@ fun YmAccountCard(api: Api, toast: (String) -> Unit) {
                 }
                 else -> {
                     Text(
-                        "Akun opsional — preset lokal dan Finder tetap bisa dipakai tanpa login. Akun dipakai untuk link share preset.",
+                        if (BuildConfig.AUTH_BACKEND_LIVE)
+                            "Register/login wajib untuk memakai YouMotion."
+                        else
+                            "Akun opsional — preset lokal dan Finder tetap bisa dipakai tanpa login. Akun dipakai untuk link share preset.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                     )
+                    if (BuildConfig.DEBUG_LOGIN_BYPASS) {
+                        OutlinedButton(
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    runCatching { ctx.dataStore.edit { it[Prefs.debugSession] = true } }
+                                        .onFailure {
+                                            YmLog.error(YmLogCat.Auth, "Simpan sesi debug lokal", "About", it,
+                                                "Coba lagi; login asli tetap tersedia")
+                                        }
+                                    YmLog.add(YmLogCat.Auth, "Login dilewati (Debug)", "Sesi debug lokal", "OK", null,
+                                        "Tidak ada token server; fitur akun/share tetap butuh login asli")
+                                    busy = false
+                                    toast("Sesi debug lokal aktif")
+                                }
+                            },
+                            enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(99.dp)
+                        ) { Text("Lewati (Debug)", fontWeight = FontWeight.Bold) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(mode == "login", { mode = "login" }, label = { Text("Masuk") })
                         FilterChip(mode == "register", { mode = "register" }, label = { Text("Daftar") })

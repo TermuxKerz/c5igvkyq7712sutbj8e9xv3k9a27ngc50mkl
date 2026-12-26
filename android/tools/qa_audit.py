@@ -151,13 +151,14 @@ def cmd_apk_strings(a):
     _, short = catalog_hashes(); full, _ = catalog_hashes()
     rc = 0
     for path in a.paths:
-        p = Path(path); hits, cat_hits, full_hits, nstr = [], set(), set(), 0
+        p = Path(path); hits, cat_hits, full_hits, nstr, all_strings = [], set(), set(), 0, []
         with zipfile.ZipFile(p) as z:
             for name in z.namelist():
                 if name.startswith("META-INF/") or name.endswith((".png", ".webp", ".jpg")): continue
                 data = z.read(name)
                 for s in strings_of(data):
                     nstr += 1
+                    all_strings.append(s)
                     hits += scan_text(s, name)
                     for tok in re.findall(r"[a-z0-9][a-z0-9\-]{2,60}", s):
                         if H(tok) in short: cat_hits.add(tok)
@@ -170,7 +171,12 @@ def cmd_apk_strings(a):
         # token pendek generik dari library (overlay/hue/glow/dll) = false positive;
         # gate keras: full effect-id plaintext 0 + token katalog di luar supported
         # tidak boleh melebihi ambang 60 (katalog penuh plaintext pasti tembus).
-        print(f"{p.name}: strings={nstr} url/secret_hits={len(hits)} katalog_full_id={len(full_hits)} "
+        bypass_markers = ("Lewati (Debug)", "Sesi debug lokal", "Login dilewati (Debug)", "DEBUG_LOGIN_BYPASS")
+        bypass_hits = sorted({m for m in bypass_markers if any(m in s for s in all_strings)})
+        if bypass_hits:
+            print(f"  HIT DEBUG-BYPASS di release: {bypass_hits}")
+            rc = 1
+        print(f"{p.name}: strings={nstr} url/secret_hits={len(hits)} katalog_full_id={len(full_hits)} debug_bypass_hits={len(bypass_hits)} "
               f"katalog_token_di_luar_supported={len(extra)} (ambang 60) {sorted(extra)[:15]}")
         for h in hits[:20]: print("  HIT", h[0], h[1], h[2][:60])
         if hits or full_hits or len(extra) > 60: rc = 1

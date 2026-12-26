@@ -54,6 +54,7 @@ class YouMotionApp : Application() {
         DebugLog.init(applicationContext)
         DebugLog.installCrashHandler()
         DebugLog.route("Aplikasi dibuka", "proses utama siap, debug log aktif")
+        DebugLog.memory(applicationContext, "aplikasi dibuka")
     }
 }
 
@@ -69,6 +70,7 @@ object Prefs {
     val username = stringPreferencesKey("username")
     val displayName = stringPreferencesKey("display_name")
     val debugLog = booleanPreferencesKey("debug_log")
+    val debugSession = booleanPreferencesKey("debug_session")
 }
 
 object Secret {

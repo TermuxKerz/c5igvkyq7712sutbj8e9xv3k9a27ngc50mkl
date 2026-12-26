@@ -34,6 +34,8 @@ android {
             isDebuggable = true; isMinifyEnabled = false
             // debug: log timeline lengkap (CI artifact terpisah, tersanitasi)
             buildConfigField("boolean", "QA_VERBOSE_LOG", "true")
+            buildConfigField("boolean", "DEBUG_LOGIN_BYPASS", "true")
+            buildConfigField("boolean", "AUTH_BACKEND_LIVE", "false")
         }
         release {
             isDebuggable = false
@@ -44,6 +46,8 @@ android {
             // debug-signed dan CI menamai artifact-nya -DEBUGSIGNED (jujur, bukan
             // pura-pura release signing). Set REQUIRE_RELEASE_SIGNING=1 untuk gagal keras.
             buildConfigField("boolean", "QA_VERBOSE_LOG", "false")
+            buildConfigField("boolean", "DEBUG_LOGIN_BYPASS", "false")
+            buildConfigField("boolean", "AUTH_BACKEND_LIVE", "false")
             val ks = System.getenv("KEYSTORE_PATH")
             val hasKs = !ks.isNullOrBlank() && file(ks).exists()
             if (!hasKs && System.getenv("REQUIRE_RELEASE_SIGNING") == "1")

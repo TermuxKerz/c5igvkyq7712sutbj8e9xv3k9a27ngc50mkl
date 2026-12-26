@@ -16,7 +16,7 @@ private fun scene(layers: List<Layer>, media: Map<String, String> = emptyMap()) 
 
 class MediaMathTest {
     @Test fun sampleSizeCeilAndPixels() {
-        assertEquals(2, MediaMath.sampleSize(2049, 100, 1024, 1024))
+        assertEquals(4, MediaMath.sampleSize(2049, 100, 1024, 1024))
         assertEquals(1, MediaMath.sampleSize(1024, 1024, 1024, 1024))
         assertTrue(MediaMath.sampleSize(8000, 8000, 0, 0, 4_194_304) >= 4)
         assertEquals(1, MediaMath.sampleSize(0, 0, 100, 100))

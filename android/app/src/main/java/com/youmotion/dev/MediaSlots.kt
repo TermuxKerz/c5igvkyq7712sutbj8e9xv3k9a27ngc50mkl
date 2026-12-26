@@ -37,9 +37,9 @@ object MediaSlots {
         val kindByKey = HashMap<String, MediaKind>()
         val fileByKey = HashMap<String, String?>()
 
-        fun kindOf(layer: Layer, sc: Scene): MediaKind {
+        fun kindOf(layer: Layer, media: Map<String, String>): MediaKind {
             if (layer.tag == "video") return MediaKind.VIDEO
-            val fileName = sc.media[layer.src]
+            val fileName = media[layer.src]
             val byFile = fileName?.let { MediaMath.detectKind(it) }
             if (byFile != null && byFile != MediaKind.UNKNOWN) return byFile
             val bySrc = MediaMath.detectKind(layer.src)
@@ -49,7 +49,8 @@ object MediaSlots {
             return MediaKind.IMAGE
         }
 
-        fun walk(sc: Scene) {
+        fun walk(sc: Scene, inherited: Map<String, String>) {
+            val media = inherited + sc.media
             for (layer in sc.layers) {
                 val isMedia = layer.fillType == "media" ||
                     layer.tag == "image" || layer.tag == "video"
@@ -58,15 +59,15 @@ object MediaSlots {
                     if (!byKey.containsKey(key)) {
                         order += key
                         byKey[key] = mutableListOf()
-                        kindByKey[key] = kindOf(layer, sc)
-                        fileByKey[key] = sc.media[layer.src]?.let { File(it).name }
+                        kindByKey[key] = kindOf(layer, media)
+                        fileByKey[key] = media[layer.src]?.let { File(it).name }
                     }
                     byKey[key]!!.add(layer)
                 }
-                layer.nested?.let { walk(it) }
+                layer.nested?.let { walk(it, media) }
             }
         }
-        walk(scene)
+        walk(scene, emptyMap())
 
         var foto = 0
         var video = 0

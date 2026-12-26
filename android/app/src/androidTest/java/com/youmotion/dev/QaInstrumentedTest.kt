@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
@@ -34,13 +35,13 @@ class UiRouteTest {
     @Test fun mainShellTabsRoute() {
         compose.setContent { YmMainShell() }
         for (label in listOf("Home", "Finder", "For You", "Preset", "About"))
-            compose.onNodeWithText(label).assertIsDisplayed()
-        compose.onNodeWithText("About").performClick()
+            compose.onAllNodesWithText(label)[0].assertIsDisplayed()
+        compose.onAllNodesWithText("About")[0].performClick()
         compose.onNodeWithText("Versi 1.0.0 · Native Kotlin").assertIsDisplayed()
-        compose.onNodeWithText("Preset").performClick()
-        compose.onNodeWithText("Finder").performClick()
-        compose.onNodeWithText("For You").performClick()
-        compose.onNodeWithText("Home").performClick()
+        compose.onAllNodesWithText("Preset")[0].performClick()
+        compose.onAllNodesWithText("Finder")[0].performClick()
+        compose.onAllNodesWithText("For You")[0].performClick()
+        compose.onAllNodesWithText("Home")[0].performClick()
     }
 
     @Test fun welcomeAndLoadingRender() {
@@ -167,13 +168,14 @@ class GlFrameTest {
 
     @Test fun sixEffectsNonBlankNoFlickerScreenshots() {
         val outDir = File(compose.activity.getExternalFilesDir(null), "qa-shots").apply { mkdirs() }
+        lateinit var view: GlPlayerView
+        compose.setContent {
+            androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+                GlPlayerView(ctx).also { view = it }
+            }, modifier = androidx.compose.ui.Modifier.fillMaxSize())
+        }
         for (effect in six) {
-            lateinit var view: GlPlayerView
-            compose.setContent {
-                androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
-                    GlPlayerView(ctx).also { view = it; it.scene = sceneFor(effect); it.timeMs = 2000 }
-                }, modifier = androidx.compose.ui.Modifier.fillMaxSize())
-            }
+            compose.runOnIdle { view.scene = sceneFor(effect); view.timeMs = 2000 }
             compose.waitForIdle(); Thread.sleep(700)
             val f1 = capture(view)
             File(outDir, "qa-$effect.png").outputStream().use { f1.compress(Bitmap.CompressFormat.PNG, 100, it) }

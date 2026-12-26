@@ -313,7 +313,7 @@ fun propAt(prop: Prop?, layer: Layer, ms: Long): String? {
     val dur = (min(layer.endMs, Long.MAX_VALUE / 4) - layer.startMs).coerceAtLeast(1)
     val tn = ((ms - layer.startMs).toFloat() / dur).coerceIn(0f, 1f)
     return when (val v = propValueAt(prop, tn)) {
-        is Float -> v.toString()
+        is Float -> if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
         is FloatArray -> v.joinToString(",")
         is Boolean -> v.toString()
         else -> v?.toString() ?: prop.value

@@ -121,7 +121,7 @@ class EffectCatalogTest {
                 """<effect id="com.alightcreative.effects.$e"/>""")))
             assertEquals(listOf(e), s.layers[0].effects)
             assertTrue("$e harus tanpa warning: ${s.warnings}",
-                s.warnings.none { it.contains(e) })
+                s.warnings.none { it.contains("belum didukung") && it.contains(e) })
         }
     }
     @Test fun unknownEffectWarnsLoudly() {

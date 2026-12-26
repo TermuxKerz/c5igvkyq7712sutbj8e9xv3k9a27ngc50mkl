@@ -229,7 +229,7 @@ fun propValueAt(prop: Prop?, tn: Float): Any? {
     return when {
         av is Float && bv is Float -> av + (bv - av) * u
         av is FloatArray && bv is FloatArray -> FloatArray(av.size) { j -> av[j] + ((bv.getOrElse(j) { av[j] }) - av[j]) * u }
-        else -> av
+        else -> if (u >= 0.5f) bv else av
     }
 }
 

@@ -1,6 +1,9 @@
 package com.youmotion.dev
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
@@ -41,6 +44,20 @@ object FxPack {
     @Volatile private var manifest: Map<String, Any?>? = null
     @Volatile private var cookie: String? = null
 
+    // Tekstur image efek (bumpmap/grunge/rgbanoise/testimg): file gated
+    // assets/fxtex/<base> seperti web fxTex, cache terenkripsi, decode
+    // sekali. Bitmap dibalik vertikal (web UNPACK_FLIP_Y) + wrap REPEAT
+    // di FxGl. Gagal = null + status jujur, shader memakai emptyTex.
+    private val texBitmaps = ConcurrentHashMap<String, Bitmap>()
+    private val texInflight = ConcurrentHashMap.newKeySet<String>()
+    private val texFailed = ConcurrentHashMap.newKeySet<String>()
+    @Volatile var texStatus: String = ""
+        private set
+
+    fun textureBase(srcFile: String): String = srcFile.substringAfterLast('/')
+    fun texture(srcFile: String): Bitmap? = texBitmaps[textureBase(srcFile)]
+    fun textureFailed(srcFile: String): Boolean = textureBase(srcFile) in texFailed
+
     fun def(id: String): FxDef? = defs[FxCatalog.resolve(id) ?: id]
     fun loadedCount(): Int = defs.size
     fun isLoaded(id: String): Boolean = def(id) != null
@@ -60,6 +77,7 @@ object FxPack {
             val bid = FxCatalog.blendFxId(b) ?: continue
             if (!defs.containsKey(bid)) FxCatalog.categoryOf(bid)?.let { cats += it }
         }
+        ensureTextures(ctx)
         val need = cats.filter { it !in loadedCats && it !in inflight }
         if (need.isEmpty()) {
             if (state == State.IDLE && defs.isNotEmpty()) { state = State.READY; status = "Pack efek siap (${defs.size} efek)" }
@@ -99,7 +117,80 @@ object FxPack {
             } else {
                 state = State.READY
             }
+            ensureTextures(appCtx)
             onReady?.invoke()
+        }
+    }
+
+    /** Minta tekstur image untuk semua def termuat yang membutuhkannya. */
+    fun ensureTextures(ctx: Context) {
+        val bases = HashSet<String>()
+        for (d in defs.values) for (prm in d.params) {
+            val sf = prm.srcFile ?: continue
+            val base = textureBase(sf)
+            if (base.isNotBlank() && !texBitmaps.containsKey(base) &&
+                base !in texInflight && base !in texFailed) bases += base
+        }
+        if (bases.isEmpty()) return
+        texInflight.addAll(bases)
+        val appCtx = ctx.applicationContext
+        io.execute {
+            for (base in bases) {
+                try {
+                    loadTexture(appCtx, base)
+                } catch (t: Throwable) {
+                    texFailed += base
+                    texStatus = "Tekstur efek $base gagal dimuat (${t.message ?: t.javaClass.simpleName}); efek memakai tekstur kosong sementara"
+                } finally {
+                    texInflight.remove(base)
+                }
+            }
+        }
+    }
+
+    private fun loadTexture(ctx: Context, base: String) {
+        val cached = readCacheBytes(ctx, "fxtex-$base")
+        val bytes = if (cached != null) cached else {
+            val man = runCatching { manifest(ctx) }.getOrNull()
+            @Suppress("UNCHECKED_CAST")
+            val fxtex = man?.get("fxtex") as? Map<String, Any?>
+            val path = (fxtex?.get(base) as? String)?.ifBlank { null } ?: "assets/fxtex/$base"
+            fetchGatedBytes(path).also { writeCacheBytes(ctx, "fxtex-$base", it) }
+        }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("decode tekstur gagal")
+        // Balik vertikal seperti UNPACK_FLIP_Y_WEBGL di web.
+        val flipped = Bitmap.createBitmap(
+            bmp, 0, 0, bmp.width, bmp.height,
+            Matrix().apply { postScale(1f, -1f) }, true)
+        if (flipped !== bmp) bmp.recycle()
+        texBitmaps[base] = flipped
+        texStatus = "Tekstur efek siap (${texBitmaps.size})"
+    }
+
+    private fun fetchGatedBytes(path: String): ByteArray {
+        var r = httpGetBytes(path)
+        if (r.first == 403 || r.first == 404) {
+            refreshAssetSession()
+            r = httpGetBytes(path)
+        }
+        if (r.first !in 200..299) throw IllegalStateException("HTTP ${r.first} untuk tekstur efek")
+        return r.second
+    }
+
+    private fun httpGetBytes(path: String): Pair<Int, ByteArray> {
+        val url = if (path.startsWith("http")) path else Secret.base() + "/" + path.trimStart('/')
+        val conn = open(url)
+        try {
+            conn.requestMethod = "GET"
+            cookie?.let { conn.setRequestProperty("Cookie", it) }
+            val code = conn.responseCode
+            conn.headerFields["Set-Cookie"]?.firstOrNull()?.let { cookie = it.substringBefore(';') }
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { it.readBytes() } ?: ByteArray(0)
+            return code to body
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -265,11 +356,14 @@ object FxPack {
         return gen.generateKey()
     }
 
-    private fun writeCache(ctx: Context, cat: String, body: String) {
+    private fun writeCache(ctx: Context, cat: String, body: String) =
+        writeCacheBytes(ctx, cat, body.toByteArray(Charsets.UTF_8))
+
+    private fun writeCacheBytes(ctx: Context, cat: String, body: ByteArray) {
         runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, cacheKey())
-            val enc = cipher.doFinal(body.toByteArray(Charsets.UTF_8))
+            val enc = cipher.doFinal(body)
             val f = cacheFile(ctx, cat)
             f.parentFile?.mkdirs()
             f.outputStream().use { out ->
@@ -280,7 +374,10 @@ object FxPack {
         }
     }
 
-    private fun readCache(ctx: Context, cat: String): String? = runCatching {
+    private fun readCache(ctx: Context, cat: String): String? =
+        readCacheBytes(ctx, cat)?.toString(Charsets.UTF_8)
+
+    private fun readCacheBytes(ctx: Context, cat: String): ByteArray? = runCatching {
         val f = cacheFile(ctx, cat)
         if (!f.exists() || f.length() < 16) return null
         val bytes = f.readBytes()
@@ -289,6 +386,6 @@ object FxPack {
         val enc = bytes.copyOfRange(1 + ivLen, bytes.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, cacheKey(), GCMParameterSpec(128, iv))
-        cipher.doFinal(enc).toString(Charsets.UTF_8)
+        cipher.doFinal(enc)
     }.getOrNull()
 }

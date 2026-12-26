@@ -42,6 +42,10 @@ impl Issue {
     }
 }
 
+/// Hard cap on reported issues: a hostile preset (8192 layers x 512 props)
+/// must not turn validation into an unbounded allocation / giant JSON.
+pub const MAX_ISSUES: usize = 4096;
+
 pub fn validate(scene: &Scene) -> Vec<Issue> {
     let mut issues = Vec::new();
 
@@ -79,6 +83,9 @@ pub fn validate(scene: &Scene) -> Vec<Issue> {
     let all: Vec<&Layer> = scene.layers.iter().flat_map(|l| l.walk()).collect();
     let mut by_id: HashMap<&str, &Layer> = HashMap::new();
     for layer in &all {
+        if issues.len() >= MAX_ISSUES {
+            break;
+        }
         if layer.id.is_empty() {
             issues.push(Issue::warning(
                 "layer_id_empty",
@@ -95,8 +102,12 @@ pub fn validate(scene: &Scene) -> Vec<Issue> {
     }
 
     let media_uris: HashSet<&str> = scene.media.iter().map(|m| m.uri.as_str()).collect();
+    let cycle_ids = ids_reaching_parent_cycle(&by_id);
 
     for layer in &all {
+        if issues.len() >= MAX_ISSUES {
+            break;
+        }
         let id = if layer.id.is_empty() {
             None
         } else {
@@ -116,7 +127,7 @@ pub fn validate(scene: &Scene) -> Vec<Issue> {
                     id,
                     format!("parent {parent} tidak ditemukan, layer dianggap root"),
                 ));
-            } else if has_parent_cycle(layer, &by_id) {
+            } else if cycle_ids.contains(layer.id.as_str()) {
                 issues.push(Issue::error(
                     "parent_cycle",
                     id,
@@ -183,6 +194,9 @@ fn validate_props(
     issues: &mut Vec<Issue>,
 ) {
     for (name, prop) in props {
+        if issues.len() >= MAX_ISSUES {
+            return;
+        }
         let mut prev_t: Option<f32> = None;
         for kf in &prop.keyframes {
             // AM routinely writes keyframes a frame outside 0..=1
@@ -224,21 +238,44 @@ fn validate_props(
     }
 }
 
-fn has_parent_cycle(start: &Layer, by_id: &HashMap<&str, &Layer>) -> bool {
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut current = start;
-    loop {
-        if !seen.insert(current.id.as_str()) {
-            return true;
+/// Ids whose parent chain reaches a cycle, computed once with memoisation.
+/// (Per-layer chain walks are O(n^2) on an 8192-layer hostile preset.)
+fn ids_reaching_parent_cycle<'a>(by_id: &HashMap<&'a str, &'a Layer>) -> HashSet<&'a str> {
+    // state: true = chain reaches a cycle, false = chain ends at a root.
+    let mut state: HashMap<&str, bool> = HashMap::new();
+    for &start in by_id.keys() {
+        if state.contains_key(start) {
+            continue;
         }
-        match current.parent.as_deref().and_then(|p| by_id.get(p)) {
-            Some(parent) => current = parent,
-            None => return false,
-        }
-        if seen.len() > by_id.len() + 1 {
-            return true;
+        let mut path: Vec<&str> = Vec::new();
+        let mut in_path: HashSet<&str> = HashSet::new();
+        let mut current = start;
+        let reaches = loop {
+            if let Some(&known) = state.get(current) {
+                break known;
+            }
+            if !in_path.insert(current) {
+                break true; // revisited a node on this walk: cycle
+            }
+            path.push(current);
+            match by_id
+                .get(current)
+                .and_then(|l| l.parent.as_deref())
+                .filter(|p| by_id.contains_key(p))
+            {
+                Some(parent) => current = parent,
+                None => break false,
+            }
+        };
+        for id in path {
+            state.insert(id, reaches);
         }
     }
+    state
+        .into_iter()
+        .filter(|(_, reaches)| *reaches)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// Convenience counts for UI badges / summary JSON.
@@ -303,6 +340,32 @@ mod tests {
         for expected in ["layer_time_range", "keyframe_t_range", "easing_unsupported"] {
             assert!(found.contains(&expected), "missing {expected} in {found:?}");
         }
+    }
+
+    #[test]
+    fn issue_count_is_capped() {
+        let mut xml = String::from("<scene totalTime=\"5000\">");
+        for _ in 0..6000 {
+            // duplicate id + bad time range each: 2 issues per layer
+            xml.push_str("<shape id=\"1\" startTime=\"2000\" endTime=\"1000\"/>");
+        }
+        xml.push_str("</scene>");
+        let scene = parse_preset(&xml).unwrap();
+        assert!(validate(&scene).len() <= MAX_ISSUES);
+    }
+
+    #[test]
+    fn long_parent_chain_without_cycle_is_clean() {
+        let mut xml = String::from("<scene totalTime=\"5000\">");
+        xml.push_str("<shape id=\"0\" startTime=\"0\" endTime=\"1000\"/>");
+        for i in 1..2000 {
+            xml.push_str(&format!(
+                "<shape id=\"{i}\" parent=\"{}\" startTime=\"0\" endTime=\"1000\"/>",
+                i - 1
+            ));
+        }
+        xml.push_str("</scene>");
+        assert!(!codes(&xml).contains(&"parent_cycle"));
     }
 
     #[test]

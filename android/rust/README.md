@@ -80,5 +80,6 @@ Nonce tidak boleh dipakai ulang untuk pasangan (kunci, pack) yang sama.
 ## Batas parser (default)
 
 XML ≤16 MiB, depth ≤64, layer ≤8192, property/layer ≤512,
-keyframe/property ≤4096, media ≤1024, teks ≤256 KiB, nilai atribut ≤64 KiB.
+keyframe/property ≤4096, media ≤1024, bookmark ≤4096, effect/layer ≤256,
+atribut/tag ≤128, teks ≤256 KiB, nilai atribut ≤64 KiB, issue validasi ≤4096.
 Lewat batas = error `TooLarge`, bukan OOM.

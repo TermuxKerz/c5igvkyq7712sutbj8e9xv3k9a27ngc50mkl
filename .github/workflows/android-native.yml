@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'native-api/**'
       - '.github/workflows/android-native.yml'
   workflow_dispatch:
 concurrency:
@@ -12,6 +13,27 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Backend auth/share/effect-pack: unit test + dry-run bundle Worker.
+  # Tanpa secret: test memakai fake DB, dry-run tidak deploy.
+  native-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: native-api/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Unit test native-api (auth/share/crypto)
+        run: npm test
+      - name: Wrangler dry-run (bundle + binding, tanpa deploy)
+        run: npx wrangler deploy --dry-run
+
   # Gate QA murni python: katalog 315, corpus XML, source scan, render corpus,
   # live smoke (bila secret diset). GAGAL = workflow merah, tapi job build tetap
   # jalan supaya artifact debug tetap bisa dites manual.
@@ -78,7 +100,7 @@ jobs:
       - name: Unit test + lint (log timeline debug)
         run: |
           mkdir -p dist-debug dist-release
-          echo "[$(date -u +%FT%TZ)] unit+lint mulai" | tee timeline.log
+          echo "[$(date -u +%FT%TZ)] unit+lint mulai" | tee -a timeline.log
           ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace 2>&1 | tee -a timeline.log
           rc=${PIPESTATUS[0]}
           echo "[$(date -u +%FT%TZ)] unit+lint selesai rc=$rc" | tee -a timeline.log
@@ -86,9 +108,19 @@ jobs:
       - name: Decode keystore bila secret ada
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            # Keystore ada tapi alias/password kosong = gagal keras di sini,
+            # bukan diam-diam turun ke debug-signed.
+            for v in KEY_ALIAS KEY_PASSWORD STORE_PASSWORD; do
+              if [ -z "${!v}" ]; then echo "::error::secret $v kosong padahal KEYSTORE_BASE64 ada"; exit 1; fi
+            done
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            chmod 600 "$RUNNER_TEMP/release.jks"
+            echo "REQUIRE_RELEASE_SIGNING=1" >> "$GITHUB_ENV"
             echo "keystore secret: ada" | tee -a timeline.log
           else
             echo "::warning::KEYSTORE_BASE64 kosong - release akan DEBUG-SIGNED dan dinamai begitu"
@@ -116,6 +148,7 @@ jobs:
           # signing: cek sertifikat release apa adanya
           CERT=$("$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-universal-release.apk | grep -i "certificate DN" | head -1 || true)
           echo "release cert: $CERT" | tee -a timeline.log
+          if [ -z "$CERT" ]; then echo "::error::sertifikat release tidak terbaca, artifact tidak dinamai release"; exit 1; fi
           SUFFIX=""
           if echo "$CERT" | grep -qi "Android Debug"; then
             SUFFIX="-DEBUGSIGNED"

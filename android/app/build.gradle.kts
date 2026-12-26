@@ -48,6 +48,11 @@ android {
             val hasKs = !ks.isNullOrBlank() && file(ks).exists()
             if (!hasKs && System.getenv("REQUIRE_RELEASE_SIGNING") == "1")
                 throw GradleException("REQUIRE_RELEASE_SIGNING=1 tapi KEYSTORE_PATH tidak ada/tidak valid")
+            // Keystore ada tapi alias/password kosong: gagal keras, jangan
+            // setengah signing / error kriptik saat packaging.
+            if (hasKs && listOf("STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+                    .any { System.getenv(it).isNullOrBlank() })
+                throw GradleException("KEYSTORE_PATH ada tapi STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD belum lengkap (dari secret CI)")
             signingConfig = if (hasKs) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }

@@ -9,6 +9,12 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
@@ -24,7 +30,9 @@ data class Layer(
     val fxEffects: List<FxEffect> = emptyList(),
     val children: List<Layer> = emptyList(),
     val attrs: Map<String, String> = emptyMap(),
-    val nested: Scene? = null
+    val nested: Scene? = null,
+    /** Kontur path drawing: (d, exclude) per contour, untuk parts/mask lubang. */
+    val pathParts: List<Pair<String, Boolean>> = emptyList()
 ) {
     val clip: Boolean get() =
         attrs["clippingMask"] == "true" || attrs["clippingmask"] == "true" ||
@@ -103,6 +111,7 @@ object PresetParser {
         val effects = mutableListOf<FxEffect>()
         var content = ""
         var nested: Scene? = null
+        var pathParts: List<Pair<String, Boolean>> = emptyList()
         var event = p.next()
         while (!(event == XmlPullParser.END_TAG && p.depth == depth && p.name == tag)) {
             if (event == XmlPullParser.START_TAG) {
@@ -152,20 +161,29 @@ object PresetParser {
                     "path" -> {
                         val dAttr = p.getAttributeValue(null, "d")
                         if (!dAttr.isNullOrBlank()) {
-                            props["path"] = Prop(dAttr); skip(p)
+                            props["path"] = Prop(dAttr)
+                            pathParts = listOf(dAttr to (p.getAttributeValue(null, "exclude") == "true"))
+                            skip(p)
                         } else {
-                            val ds = mutableListOf<String>()
+                            val ds = mutableListOf<Pair<String, Boolean>>()
                             val pd = p.depth
                             var e2 = p.next()
                             while (!(e2 == XmlPullParser.END_TAG && p.depth == pd && p.name == "path")) {
                                 if (e2 == XmlPullParser.START_TAG) {
-                                    if (p.name == "contour") p.getAttributeValue(null, "d")?.let { ds += it }
+                                    if (p.name == "contour") {
+                                        val d = p.getAttributeValue(null, "d")
+                                        if (!d.isNullOrBlank()) ds += d to
+                                            (p.getAttributeValue(null, "exclude") == "true")
+                                    }
                                     skip(p)
                                 }
                                 if (e2 == XmlPullParser.END_DOCUMENT) break
                                 e2 = p.next()
                             }
-                            if (ds.isNotEmpty()) props["path"] = Prop(ds.joinToString(" "))
+                            if (ds.isNotEmpty()) {
+                                pathParts = ds
+                                props["path"] = Prop(ds.joinToString(" ") { it.first })
+                            }
                         }
                     }
                     "scene" -> nested = parseScene(p, warnings, media)
@@ -204,7 +222,7 @@ object PresetParser {
             attrs["hidden"] == "true",
             (attrs["blending"] ?: attrs["blendMode"] ?: "normal").lowercase().replace('_', '-'),
             fillType, src, attrs["s"].orEmpty(), content, props, effects.map { it.short }, effects,
-            nested?.layers ?: emptyList(), attrs, nested
+            nested?.layers ?: emptyList(), attrs, nested, pathParts
         )
     }
 
@@ -234,8 +252,11 @@ object PresetParser {
         // Di luar itu tetap warning jujur (efek dilewati saat render).
         if (id.isNotBlank() && FxCatalog.resolve(id) == null && !hidden) {
             warnings += "Efek tidak dikenal, dilewati: $id"
+        } else if (id.isNotBlank() && FxCatalog.isAlias(id) && !hidden) {
+            warnings += "[aproksimasi] efek alias ${id.substringAfterLast('.')} dijalankan sebagai " +
+                "${FxCatalog.resolve(id)?.substringAfterLast('.')} (parameter mod dipetakan, skala belum fixture AM asli)"
         }
-        return FxEffect(id, hidden, local, params, types)
+        return FxEffect(id, hidden, local, FxCatalog.mapParams(id, params), types)
     }
 
     private fun readProp(p: XmlPullParser, initial: String? = null): Prop {
@@ -450,11 +471,70 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
         }
     var mediaDir: File? = null
     var replacedBitmap: Bitmap? = null
-    /** Bitmap pengganti per layer id (slot foto/video editor). */
+    /** Bitmap pengganti per layer id (slot foto/video editor, API lama). */
     val replacedBitmaps: MutableMap<String, Bitmap> = java.util.concurrent.ConcurrentHashMap()
-    @JvmField @Volatile var hiddenLayerIds: Set<String> = emptySet()
+    /**
+     * Bitmap pengganti per instance Layer. Ini jalur utama editor: id layer
+     * preset bisa kosong/dobel dan media bisa ada di embedScene, jadi kunci
+     * id saja membuat Foto 2 ikut mengganti layer lain yang id-nya sama.
+     */
+    val replacedBitmapsByLayer: MutableMap<Layer, Bitmap> =
+        Collections.synchronizedMap(IdentityHashMap<Layer, Bitmap>())
+    /**
+     * Override visibilitas dari editor. null = ikuti flag hidden preset.
+     * Non-null = himpunan id yang disembunyikan (layer yang aslinya hidden
+     * bisa ditampilkan lagi, dan sebaliknya).
+     */
+    @JvmField @Volatile var hiddenLayerIds: Set<String>? = null
+    /** Cap dimensi terbesar RT preview; export memakai ukuran setting persis. */
+    @Volatile var previewMaxDim: Int = 1080
+    @Volatile var exportMode: Boolean = false
+        private set
+
     fun setReplacedBitmapForLayer(layerId: String, bmp: Bitmap) { replacedBitmaps[layerId] = bmp }
-    fun setHiddenLayerIds(ids: Set<String>) { hiddenLayerIds = ids }
+    fun clearReplacedBitmapForLayer(layerId: String) { replacedBitmaps.remove(layerId) }
+    fun setReplacedBitmapForLayer(layer: Layer, bmp: Bitmap) { replacedBitmapsByLayer[layer] = bmp }
+    fun clearReplacedBitmapForLayer(layer: Layer) { replacedBitmapsByLayer.remove(layer) }
+    fun setHiddenLayerIds(ids: Set<String>?) { hiddenLayerIds = ids }
+
+    /**
+     * Mode export: preview berhenti menggambar terus-menerus supaya thread
+     * GL fokus melayani frame offscreen dan RT tidak ping-pong ukuran
+     * preview<->export tiap frame. Panggil dari thread UI.
+     */
+    fun setExportMode(on: Boolean) {
+        exportMode = on
+        renderMode = if (on) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+        if (!on) requestRender()
+    }
+
+    /**
+     * Gambar scene pada [ms] ke [target] (ukuran persis target) lewat FBO
+     * offscreen di thread GL, lalu readback pikselnya. Ini sumber frame
+     * export MediaCodec yang nyata: efek/layer/media pengganti yang sama
+     * dengan preview, dirender pada resolusi export, bukan upscale preview.
+     * Blokir thread pemanggil (jangan dari UI); false bila scene kosong,
+     * view tidak terpasang/GL berhenti (mis. aplikasi di-background), atau
+     * render gagal — export harus berhenti jujur, bukan file palsu.
+     */
+    fun renderFrameOffscreen(ms: Long, target: Bitmap, timeoutMs: Long = 20_000): Boolean {
+        if (scene == null || target.width < 2 || target.height < 2) return false
+        val latch = CountDownLatch(1)
+        var ok = false
+        queueEvent {
+            ok = runCatching { renderer.renderOffscreen(ms, target) }.getOrDefault(false)
+            latch.countDown()
+        }
+        // WHEN_DIRTY: tanpa requestRender event antre bisa tidak diproses
+        // di sebagian perangkat; minta satu frame untuk memompa antrean.
+        requestRender()
+        return try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS) && ok
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+    }
     @Volatile var timeMs: Long = 0
     /** Status pack efek untuk UI (loading/siap/gagal), layer tetap tampil. */
     val fxStatus: String get() = FxPack.status
@@ -468,6 +548,10 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
     private val renderer = Renderer()
     init {
         setEGLContextClientVersion(3)
+        // Konteks dipertahankan saat pause (rotasi/background singkat)
+        // supaya tekstur/RT tidak dibangun ulang; bila konteks tetap hilang,
+        // onSurfaceCreated mereset state engine (lihat Renderer).
+        preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
@@ -477,12 +561,17 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
         private val engine = FxGlEngine()
         private var viewW = 1; private var viewH = 1
         private val texCache = LinkedHashMap<String, Int>()
-        private var replacedTex = 0; private var replacedHash = 0
+        // Tekstur bitmap pengganti per identitas bitmap. Dulu satu slot
+        // bersama: Foto 1/2/3 bergantian menghapus+upload ulang tiap frame.
+        private val replacedTexCache = LinkedHashMap<Int, Int>()
         private var frameCount = 0
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            texCache.clear(); replacedTex = 0; replacedHash = 0
-            engine.warnings.clear()
+            // Konteks GL baru: semua id tekstur/program/RT lama tidak valid.
+            // Tanpa reset ini engine mengira program lama masih hidup dan
+            // preview bisa hitam setelah background/rotasi di sebagian HP.
+            texCache.clear(); replacedTexCache.clear()
+            engine.resetForNewContext()
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -523,20 +612,67 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
         fun releaseAll() {
             for (t in texCache.values) GLES30.glDeleteTextures(1, intArrayOf(t), 0)
             texCache.clear()
-            if (replacedTex != 0) GLES30.glDeleteTextures(1, intArrayOf(replacedTex), 0)
-            replacedTex = 0
+            for (t in replacedTexCache.values) GLES30.glDeleteTextures(1, intArrayOf(t), 0)
+            replacedTexCache.clear()
             engine.release()
         }
 
-        /* Ukuran RT scene: cap dimensi terbesar 1080 (preview), aspek persis. */
+        /**
+         * Render satu frame export ke FBO seukuran [target] lalu readback.
+         * Dipanggil hanya dari thread GL (lihat renderFrameOffscreen).
+         */
+        fun renderOffscreen(ms: Long, target: Bitmap): Boolean {
+            val sc = scene ?: return false
+            val result = renderScene(sc, ms.coerceIn(0, sc.totalMs), depth = 0,
+                outW = target.width, outH = target.height)
+            if (result.w != target.width || result.h != target.height) return false
+            val buf = ByteBuffer.allocateDirect(result.w * result.h * 4)
+                .order(ByteOrder.nativeOrder())
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, result.fbo)
+            GLES30.glReadPixels(0, 0, result.w, result.h,
+                GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+            if (GLES30.glGetError() != GLES30.GL_NO_ERROR) return false
+            // GL origin kiri-bawah, Bitmap kiri-atas: balik urutan baris.
+            // Alpha dipaksa opak: MP4 tidak punya alpha dan scene sudah
+            // dikomposit di atas bgcolor-nya.
+            val row = IntArray(result.w)
+            for (y in 0 until result.h) {
+                val srcY = result.h - 1 - y
+                var o = srcY * result.w * 4
+                for (x in 0 until result.w) {
+                    val r = buf.get(o).toInt() and 0xFF
+                    val g = buf.get(o + 1).toInt() and 0xFF
+                    val b = buf.get(o + 2).toInt() and 0xFF
+                    row[x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    o += 4
+                }
+                target.setPixels(row, 0, result.w, 0, y, result.w, 1)
+            }
+            if (engine.warnings.isNotEmpty()) {
+                renderWarnings = (sc.warnings + engine.warnings).distinct()
+            }
+            return true
+        }
+
+        /* Ukuran RT preview: cap dimensi terbesar sesuai setting kualitas. */
         private fun rtSize(sc: Scene): Pair<Int, Int> {
-            val maxDim = 1080
+            val maxDim = previewMaxDim.coerceIn(144, 4320)
             val k = min(1f, maxDim.toFloat() / max(sc.w, sc.h))
             return max(16, (sc.w * k).roundToInt()) to max(16, (sc.h * k).roundToInt())
         }
 
-        private fun renderScene(sc: Scene, ms: Long, depth: Int): FxRt {
-            val (rw, rh) = rtSize(sc)
+        private fun renderScene(
+            sc: Scene, ms: Long, depth: Int,
+            outW: Int? = null, outH: Int? = null, parentScale: Float? = null,
+            partsCtx: Pair<List<FxPartFx>, Int>? = null
+        ): FxRt {
+            val (rw, rh) = when {
+                depth == 0 && outW != null && outH != null -> outW to outH
+                parentScale != null ->
+                    max(16, (sc.w * parentScale).roundToInt()) to
+                        max(16, (sc.h * parentScale).roundToInt())
+                else -> rtSize(sc)
+            }
             if (depth == 0) engine.init(rw, rh)
             val k = rw.toFloat() / sc.w
             val sceneRt = engine.rt("scene$depth", rw, rh)
@@ -551,13 +687,26 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             var maskValid = false
             val visible = sc.layers.filter { l ->
                 l.tag != "camera" && l.tag != "audio" && l.tag != "nullobj" &&
-                    !(l.hidden && l.tag != "nullobj") && l.id !in hiddenLayerIds &&
+                    !isHiddenEffective(l) &&
                     ms >= l.startMs && (ms < l.endMs || (ms >= sc.totalMs - 1 && l.endMs >= sc.totalMs)) &&
                     ancestorVisible(l, byId)
             }
+            // Indeks part stabil dari urutan layer scene (bukan posisi
+            // terlihat): tetangga masuk/keluar timeline tidak menggeser part.
+            val partIndex = IdentityHashMap<Layer, Int>()
+            var partTotal = 0
+            if (partsCtx != null) {
+                for (l in sc.layers) {
+                    if (l.tag == "nullobj" || l.tag == "camera" || isHiddenEffective(l)) continue
+                    partIndex[l] = partTotal++
+                }
+            }
             for ((idx, layer) in visible.withIndex()) {
                 val nextClip = visible.getOrNull(idx + 1)?.clip == true
-                val out = drawLayer(sc, layer, ms, sceneRt, k, byId, cam, depth, maskTex, maskValid, nextClip)
+                val partState = partsCtx?.let {
+                    FxParts.state(it.first, partIndex[layer] ?: idx, max(1, partTotal))
+                }
+                val out = drawLayer(sc, layer, ms, sceneRt, k, byId, cam, depth, maskTex, maskValid, nextClip, partState, partsCtx)
                 if (out != null) { maskTex = out; maskValid = true }
                 else if (!layer.clip) maskValid = false
             }
@@ -593,7 +742,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             if (found == null) return FxCam(sc.w / 2f, sc.h / 2f, -focal(sc.h, 60f), 0f, 60f, null)
             val env = envOf(sc, found, ms)
             val el = elOf(sc, found, env)
-            FxScript.applyAll(found.fxEffects, env, el)
+            applyScripts(sc, found, ms, env, el, byId)
             val world = worldMatrix(sc, found, ms, byId, el)
             val z = layerZ(sc, found, ms, byId)
             val fov = propFloat(found.props["fov"], env.tn, 60f)
@@ -617,12 +766,19 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             )
         }
 
+        /** Hidden efektif: override editor bila ada, selain itu flag preset. */
+        private fun isHiddenEffective(l: Layer): Boolean {
+            if (l.tag == "nullobj" || l.tag == "camera") return false
+            val override = hiddenLayerIds
+            return if (override != null) l.id in override else l.hidden
+        }
+
         private fun ancestorVisible(l: Layer, byId: Map<String, Layer>): Boolean {
             var p = l.parent?.let { byId[it] }
             var guard = 0
             val seen = HashSet<String>()
             while (p != null && guard++ < 64 && seen.add(p.id)) {
-                if (p.hidden && p.tag != "nullobj" && p.tag != "camera") return false
+                if (isHiddenEffective(p)) return false
                 p = p.parent?.let { byId[it] }
             }
             return true
@@ -637,7 +793,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                 if (ms >= p.startMs && ms < p.endMs) {
                     val env = envOf(sc, p, ms)
                     val el = elOf(sc, p, env)
-                    FxScript.applyAll(p.fxEffects, env, el)
+                    applyScripts(sc, p, ms, env, el, byId)
                     a *= el.alpha.coerceIn(0f, 1f)
                 }
                 p = p.parent?.let { byId[it] }
@@ -669,6 +825,104 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             )
         }
 
+        private fun hasParts(l: Layer): Boolean =
+            l.tag == "text" || l.pathParts.isNotEmpty() ||
+                (l.tag == "embedScene" && l.nested != null)
+
+        private val natBusy = HashSet<String>()
+
+        /**
+         * Script/host layer + efek native penggerak: move-along-path menimpa
+         * posisi absolut di outline sumber path; grow/shake/morph-parts
+         * per-part bila layer punya parts (teks/kontur/anak embed), selain
+         * itu fallback layer utuh di FxScript.
+         */
+        private fun applyScripts(
+            sc: Scene, l: Layer, ms: Long, env: FxEnv, el: FxElState,
+            byId: Map<String, Layer>
+        ) {
+            val parts = hasParts(l)
+            val filtered = l.fxEffects.filter { e ->
+                !FxParts.isMove(e) && !(parts && FxParts.isParts(e))
+            }
+            FxScript.applyAll(filtered, env, el)
+            val moves = l.fxEffects.filter { !it.hidden && FxParts.isMove(it) }
+            if (moves.isEmpty()) return
+            val key = l.id.ifBlank { System.identityHashCode(l).toString() }
+            if (!natBusy.add(key)) return
+            try {
+                for (c in moves) {
+                    val r = moveAlongAt(sc, l, c, env, ms, byId)
+                    el.x = r.x; el.y = r.y; el.rot = r.a
+                }
+            } finally {
+                natBusy.remove(key)
+            }
+        }
+
+        /** Sumber path: induk, else layer tepat di bawah, else outline sendiri (guide AM/web). */
+        private fun pathSource(
+            sc: Scene, l: Layer, byId: Map<String, Layer>
+        ): Pair<Layer, String> {
+            val par = l.parent?.let { byId[it] }
+            if (par != null && (par.props["path"]?.value != null || par.shape.isNotBlank()))
+                return par to "parent"
+            val i = sc.layers.indexOf(l)
+            val beneath = if (i > 0) sc.layers[i - 1] else null
+            if (beneath != null && beneath.tag != "nullobj" && beneath.tag != "camera" &&
+                (beneath.props["path"]?.value != null || beneath.shape.isNotBlank() ||
+                    beneath.props.containsKey("size")))
+                return beneath to "beneath"
+            return l to "own"
+        }
+
+        private fun outlineOf(sc: Scene, l: Layer, ms: Long): List<FxPt> {
+            val env = envOf(sc, l, ms)
+            val size = if (l.props.containsKey("size"))
+                propVec(l.props["size"], env.tn, floatArrayOf(sc.w / 2f, sc.h / 2f)) else null
+            return FxPath.outline(l.shape, size, l.props, env.tn)
+        }
+
+        /** Posisi move-along-path dalam koordinat lokal layer (web moveAlongAt). */
+        private fun moveAlongAt(
+            sc: Scene, l: Layer, c: FxEffect, env: FxEnv, ms: Long,
+            byId: Map<String, Layer>
+        ): FxPt {
+            val (src, mode) = pathSource(sc, l, byId)
+            val poly = outlineOf(sc, src, ms)
+            val pt = FxPath.polyAt(poly, FxScript.param(c, "progress", env, 0f))
+            val off = propVec(c.params["offset"], env.tn, floatArrayOf(0f, 0f))
+            val inset = FxPath.insetOffset(poly, pt, FxScript.param(c, "inset", env, 0f))
+            val angle = FxScript.param(c, "angle", env, 0f)
+            val tangent = (propValueAt(c.params["tangent"], env.tn) as? Boolean) ?: true
+            var wx: Float; var wy: Float; var wrot: Float
+            if (mode == "own") {
+                val locDef = if (l.parent != null) floatArrayOf(0f, 0f, 0f)
+                    else floatArrayOf(sc.w / 2f, sc.h / 2f, 0f)
+                val loc = propVec(l.props["location"], env.tn, locDef)
+                wx = loc[0] + pt.x + inset.x + off[0]
+                wy = loc[1] + pt.y + inset.y + off[1]
+                wrot = if (tangent) -90f + pt.a + angle else angle
+            } else {
+                val m = worldMatrix(sc, src, ms, byId)
+                val px = pt.x + inset.x; val py = pt.y + inset.y
+                wx = m[0] * px + m[3] * py + m[6] + off[0]
+                wy = m[1] * px + m[4] * py + m[7] + off[1]
+                val srcRot = atan2(m[1], m[0]) * 180f / PI.toFloat()
+                wrot = if (tangent) -90f + pt.a + srcRot + angle else angle
+            }
+            val par = l.parent?.let { byId[it] }
+            if (par != null && mode != "own") {
+                val pm = worldMatrix(sc, par, ms, byId)
+                val inv = mat3Inv(pm)
+                return FxPt(
+                    inv[0] * wx + inv[3] * wy + inv[6],
+                    inv[1] * wx + inv[4] * wy + inv[7],
+                    wrot - atan2(pm[1], pm[0]) * 180f / PI.toFloat())
+            }
+            return FxPt(wx, wy, wrot)
+        }
+
         private fun trs(x: Float, y: Float, rotDeg: Float, sx: Float, sy: Float): FloatArray {
             val t = rotDeg * PI.toFloat() / 180f
             val c = cos(t); val s = sin(t)
@@ -689,7 +943,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
 
         private fun worldMatrix(sc: Scene, l: Layer, ms: Long, byId: Map<String, Layer>, elIn: FxElState? = null): FloatArray {
             val env = envOf(sc, l, ms)
-            val el = elIn ?: elOf(sc, l, env).also { FxScript.applyAll(l.fxEffects, env, it) }
+            val el = elIn ?: elOf(sc, l, env).also { applyScripts(sc, l, ms, env, it, byId) }
             var m = localMatrix(l, env, el)
             val par = l.parent?.let { byId[it] }
             if (par != null) m = mat3Mul(worldMatrix(sc, par, ms, byId), m)
@@ -697,7 +951,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             val ph = el.parentHelper
             if (ph != null && par != null && (ph[0] != 0f || ph[1] != 0f)) {
                 val pEnv = envOf(sc, par, ms)
-                val pEl = elOf(sc, par, pEnv).also { FxScript.applyAll(par.fxEffects, pEnv, it) }
+                val pEl = elOf(sc, par, pEnv).also { applyScripts(sc, par, ms, pEnv, it, byId) }
                 val sw = when (ph[0].roundToInt()) { 1 -> 0f; 2 -> ph[2]; else -> 1f }
                 val rw = when (ph[1].roundToInt()) { 1 -> 0f; 2 -> ph[3]; else -> 1f }
                 if (sw != 1f || rw != 1f) {
@@ -716,7 +970,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             var guard = 0
             while (cur != null && guard++ < 64) {
                 val env = envOf(sc, cur, ms)
-                val el = elOf(sc, cur, env).also { FxScript.applyAll(cur.fxEffects, env, it) }
+                val el = elOf(sc, cur, env).also { applyScripts(sc, cur, ms, env, it, byId) }
                 z += el.z
                 cur = cur.parent?.let { byId[it] }
             }
@@ -727,7 +981,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             val fm = 1000L / sc.fps.coerceAtLeast(1)
             fun kin(t: Long): FloatArray {
                 val env = envOf(sc, l, t)
-                val el = elOf(sc, l, env).also { FxScript.applyAll(l.fxEffects, env, it) }
+                val el = elOf(sc, l, env).also { applyScripts(sc, l, t, env, it, byId) }
                 val m = worldMatrix(sc, l, t, byId, el)
                 return floatArrayOf(m[6], m[7], el.sx, el.rot)
             }
@@ -750,7 +1004,9 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
         private fun drawLayer(
             sc: Scene, layer: Layer, msIn: Long, sceneRt: FxRt, k: Float,
             byId: Map<String, Layer>, cam: FxCam, depth: Int,
-            maskTex: Int, maskValid: Boolean, nextClip: Boolean
+            maskTex: Int, maskValid: Boolean, nextClip: Boolean,
+            partState: FxPartState? = null,
+            partsCtx: Pair<List<FxPartFx>, Int>? = null
         ): Int? {
             // timequant: kuantisasi waktu layer.
             var ms = msIn
@@ -768,7 +1024,26 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                 val env0 = envOf(sc, layer, ms)
                 var instances = listOf(FxScript.Instance(0f, 0f, 0f, 1f, 1f, 0))
                 for (rep in reps) {
-                    val list = FxScript.instances(rep, env0, cap = 64)
+                    // repeat-path: outline sumber path dalam ruang offset.
+                    var pathPts: List<FxPt>? = null
+                    var pathAng = 0f
+                    if (rep.resolvedId?.substringAfterLast('.') == "path") {
+                        val (src, mode) = pathSource(sc, layer, byId)
+                        val outline = outlineOf(sc, src, ms)
+                        if (mode == "own") {
+                            pathPts = outline
+                        } else {
+                            val m = worldMatrix(sc, src, ms, byId)
+                            val loc = propVec(layer.props["location"], env0.tn,
+                                floatArrayOf(sc.w / 2f, sc.h / 2f, 0f))
+                            pathPts = outline.map { q ->
+                                FxPt(m[0] * q.x + m[3] * q.y + m[6] - loc[0],
+                                    m[1] * q.x + m[4] * q.y + m[7] - loc[1])
+                            }
+                            pathAng = atan2(m[1], m[0]) * 180f / PI.toFloat()
+                        }
+                    }
+                    val list = FxScript.instances(rep, env0, cap = 64, pathPts, pathAng)
                     val combined = ArrayList<FxScript.Instance>()
                     for (a in instances) for (b in list) {
                         if (combined.size >= 96) break
@@ -785,28 +1060,36 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                     if (inst.dtMs != 0L && (t < layer.startMs || t >= min(layer.endMs, sc.totalMs))) continue
                     lastMask = drawLayerOnce(
                         sc, layer, t, sceneRt, k, byId, cam, depth, maskTex, maskValid,
-                        nextClip && i == instances.size - 1, inst
+                        nextClip && i == instances.size - 1, inst, partState, partsCtx
                     ) ?: lastMask
                 }
                 return lastMask
             }
-            return drawLayerOnce(sc, layer, ms, sceneRt, k, byId, cam, depth, maskTex, maskValid, nextClip, null)
+            return drawLayerOnce(sc, layer, ms, sceneRt, k, byId, cam, depth, maskTex, maskValid, nextClip, null, partState, partsCtx)
         }
 
         private fun drawLayerOnce(
             sc: Scene, layer: Layer, ms: Long, sceneRt: FxRt, k: Float,
             byId: Map<String, Layer>, cam: FxCam, depth: Int,
             maskTex: Int, maskValid: Boolean, nextClip: Boolean,
-            inst: FxScript.Instance?
+            inst: FxScript.Instance?, partState: FxPartState? = null,
+            partsCtx: Pair<List<FxPartFx>, Int>? = null
         ): Int? {
             val vel = velocityOf(sc, layer, ms, byId)
             val env = envOf(sc, layer, ms, floatArrayOf(vel[0] * k, -vel[1] * k, vel[2], vel[3]))
             val el = elOf(sc, layer, env)
-            FxScript.applyAll(layer.fxEffects, env, el)
+            applyScripts(sc, layer, ms, env, el, byId)
             el.alpha *= ancestorAlpha(sc, layer, ms, byId)
             if (inst != null) {
                 el.x += inst.dx; el.y += inst.dy; el.rot += inst.rot
                 el.sx *= inst.scale; el.sy *= inst.scale; el.alpha *= inst.alpha
+            }
+            if (partState != null) {
+                // Anak embedScene sebagai part grow/shake/morph induknya.
+                el.x += partState.dx; el.y += partState.dy
+                val scP = partState.sc * (1 - partState.morph * 0.3f)
+                el.sx *= scP; el.sy *= partState.sc * (1 + partState.morph * 0.3f)
+                el.alpha *= partState.alpha
             }
             if (el.alpha <= 0.002f) return null
             // Mask media hilang = identitas, bukan penghapus backdrop.
@@ -847,7 +1130,19 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                 var nms = inTime + ((ms - layer.startMs) * speed).toLong()
                 layer.attrs["outTime"]?.toLongOrNull()?.let { if (it in 0 until 1_000_000_000L) nms = min(nms, it) }
                 nms = nms.coerceIn(0, nested.totalMs)
-                val nestedRt = renderScene(nested, nms, depth + 1)
+                // Skala embed mengikuti skala induk: export 1080 tidak
+                // meng-upscale RT embed yang dirender kecil, preview kecil
+                // tidak membuang GPU untuk embed raksasa.
+                val partsList = FxParts.listOf(layer.fxEffects, env, ms)
+                val nestedParts = when {
+                    partsList.isNotEmpty() ->
+                        partsList to max(1, partsList.maxOf { it.depth })
+                    partsCtx != null && partsCtx.second > 1 ->
+                        partsCtx.first to partsCtx.second - 1
+                    else -> null
+                }
+                val nestedRt = renderScene(nested, nms, depth + 1, parentScale = k,
+                    partsCtx = nestedParts)
                 // Quad embed: nested scene dipetakan ke rect size layer.
                 val m = quadMatrix(sc, world, hw, hh, sceneRt.w, sceneRt.h)
                 engine.drawLayerQuad(nestedRt.tex, m, 1f, 1f, 1f, chainAlpha, true, layerRt)
@@ -948,15 +1243,19 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             hw: Float, hh: Float, k: Float, ms: Long
         ): Int {
             val isMedia = layer.fillType == "media" || layer.tag == "image" || layer.tag == "video"
-            val replaced = replacedBitmaps[layer.id] ?: replacedBitmap
-            if (replaced != null && isMedia) {
+            val replaced = replacedBitmapsByLayer[layer]
+                ?: replacedBitmaps[layer.id] ?: replacedBitmap
+            if (replaced != null && isMedia && !replaced.isRecycled) {
                 val hash = System.identityHashCode(replaced)
-                if (hash != replacedHash) {
-                    if (replacedTex != 0) GLES30.glDeleteTextures(1, intArrayOf(replacedTex), 0)
-                    replacedTex = engine.uploadBitmap(replaced)
-                    replacedHash = hash
+                replacedTexCache[hash]?.let { return it }
+                val tex = engine.uploadBitmap(replaced)
+                replacedTexCache[hash] = tex
+                while (replacedTexCache.size > 24) {
+                    val first = replacedTexCache.entries.first()
+                    GLES30.glDeleteTextures(1, intArrayOf(first.value), 0)
+                    replacedTexCache.remove(first.key)
                 }
-                return replacedTex
+                return tex
             }
             val fill = colorOf(propValueAt(layer.props["fillColor"], env.tn),
                 if (layer.tag == "text" && Color.alpha(sc.bg) > 128 &&
@@ -964,17 +1263,41 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                 ) Color.BLACK else Color.WHITE)
             val media = if (isMedia) mediaFile(sc, layer) else null
             val videoBucket = if (media != null && media.extension.lowercase() in setOf("mp4", "mov", "webm", "mkv")) ms / 500 else -1L
+            // Kunci cache memuat SEMUA prop teranimasi pada tn + attrs +
+            // state parts/text-transform: dulu hanya fill/path, jadi
+            // gradient/border/shadow/stroke/shape-prop ber-keyframe beku
+            // di tekstur pertama (freeze) walau waktu berjalan.
+            val partsKey = FxParts.listOf(layer.fxEffects, env, ms)
+                .joinToString(";") { "${it.kind}:${(it.progress * 1000).roundToInt()}:${it.ms}:${(it.evolution * 100).roundToInt()}:${(it.magnitude * 10).roundToInt()}" }
             val key = buildString {
                 append(layer.id).append('|').append(layer.tag).append('|').append(layer.shape)
                 append('|').append((hw * k).roundToInt()).append('x').append((hh * k).roundToInt())
                 append('|').append(fill).append('|').append(media?.absolutePath ?: "")
                 append('|').append(videoBucket)
                 append('|').append(el.text?.hashCode() ?: 0)
-                append('|').append((el.letterSpacing * 10).roundToInt())
+                append('|').append((el.letterSpacing * 100).roundToInt())
+                append('|').append((el.lineSpacing * 1000).roundToInt())
                 append('|').append(el.strokeColor?.joinToString(",") { (it * 255).roundToInt().toString() } ?: "")
-                append('|').append(el.drawProgress?.joinToString(",") { it.roundToInt().toString() } ?: "")
-                append('|').append(layer.props["gradientStartColor"]?.value ?: "")
-                append('|').append(layer.props["path"]?.value?.hashCode() ?: 0)
+                append('|').append(el.drawProgress?.joinToString(",") { (it * 10).roundToInt().toString() } ?: "")
+                append('|').append(el.textTransform?.joinToString(";") { tt ->
+                    tt.joinToString(",") { (it * 1000).roundToInt().toString() }
+                } ?: "")
+                append('|').append(partsKey)
+                append('|').append(layer.attrs["size"] ?: "").append(',')
+                    .append(layer.attrs["font"] ?: "").append(',')
+                    .append(layer.attrs["wrapWidth"] ?: "").append(',')
+                    .append(layer.attrs["align"] ?: "").append(',')
+                    .append(layer.attrs["mediaFillMode"] ?: "")
+                for ((name, prop) in layer.props) {
+                    if (name == "location" || name == "scale" || name == "rotation" ||
+                        name == "opacity" || name == "pivot" || name == "skew") continue
+                    append('|').append(name).append('=')
+                    when (val v = propValueAt(prop, env.tn)) {
+                        is Float -> append((v * 1000).roundToInt())
+                        is FloatArray -> append(v.joinToString(",") { (it * 1000).roundToInt().toString() })
+                        else -> append(v?.toString()?.hashCode() ?: 0)
+                    }
+                }
             }
             texCache[key]?.let { return it }
             val bmp = rasterBitmap(sc, layer, env, el, hw, hh, k, fill, media, ms) ?: return 0
@@ -1027,7 +1350,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             }
 
             if (layer.tag == "text") {
-                drawTextLayer(canvas, sc, layer, env, el, hw, hh, fill)
+                drawTextLayer(canvas, sc, layer, env, el, hw, hh, fill, ms)
                 return bmp
             }
 
@@ -1055,8 +1378,58 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                 val sc2 = colorOf(propValueAt(layer.props["shadowColor"], env.tn), Color.argb(160, 0, 0, 0))
                 paint.setShadowLayer(shadowSize, 0f, shadowSize / 3, sc2)
             }
+            val partsList = FxParts.listOf(layer.fxEffects, env, ms)
+            if (partsList.isNotEmpty() && layer.pathParts.isNotEmpty()) {
+                // grow/shake/morph per kontur; exclude = lubang destination-out.
+                for ((qi, part) in layer.pathParts.withIndex()) {
+                    if (part.second) continue
+                    val st = FxParts.state(partsList, qi, layer.pathParts.size)
+                    if (st.alpha <= 0f) continue
+                    val pts = FxPath.flatten(part.first)
+                    val bb = FxPath.bbox(pts)
+                    val cx = bb[0] + bb[2] / 2; val cy = bb[1] + bb[3] / 2
+                    val oldAlpha = paint.alpha
+                    paint.alpha = (oldAlpha * st.alpha.coerceIn(0f, 1f)).roundToInt()
+                    canvas.save()
+                    canvas.translate(cx + st.dx, cy + st.dy)
+                    canvas.scale(st.sc, st.sc)
+                    canvas.translate(-cx, -cy)
+                    if (st.morph > 0f) {
+                        val mp = Path()
+                        for ((j, q) in pts.withIndex()) {
+                            val a = atan2(q.y - cy, q.x - cx)
+                            val ex = cx + cos(a) * bb[2] / 2
+                            val ey = cy + sin(a) * bb[3] / 2
+                            val x = q.x + (ex - q.x) * st.morph
+                            val y = q.y + (ey - q.y) * st.morph
+                            if (j == 0) mp.moveTo(x, y) else mp.lineTo(x, y)
+                        }
+                        mp.close()
+                        canvas.drawPath(mp, paint)
+                    } else {
+                        canvas.drawPath(svgPath(part.first), paint)
+                    }
+                    canvas.restore()
+                    paint.alpha = oldAlpha
+                }
+                if (layer.pathParts.any { it.second }) {
+                    val hole = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+                    for (part in layer.pathParts) if (part.second) {
+                        canvas.drawPath(svgPath(part.first), hole)
+                    }
+                }
+            } else if (layer.pathParts.any { it.second }) {
+                canvas.drawPath(path, paint)
+                val hole = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+                for (part in layer.pathParts) if (part.second) {
+                    canvas.drawPath(svgPath(part.first), hole)
+                }
+            }
             val progress = el.drawProgress
-            if (progress != null) {
+            if (partsList.isNotEmpty() && layer.pathParts.isNotEmpty() ||
+                layer.pathParts.any { it.second }) {
+                // Sudah digambar per kontur di atas.
+            } else if (progress != null) {
                 canvas.save()
                 val x0 = -hw + hw * 2 * (progress[0] / 100f).coerceIn(0f, 1f)
                 val x1 = -hw + hw * 2 * (progress[1] / 100f).coerceIn(0f, 1f)
@@ -1123,7 +1496,7 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
 
         private fun drawTextLayer(
             canvas: Canvas, sc: Scene, layer: Layer, env: FxEnv, el: FxElState,
-            hw: Float, hh: Float, fill: Int
+            hw: Float, hh: Float, fill: Int, ms: Long = 0
         ) {
             val text = el.text ?: layer.content
             if (text.isBlank()) return
@@ -1162,6 +1535,9 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
             val lineH = fontSize * 1.25f * el.lineSpacing
             var y = -lineH * (lines.size - 1) / 2 + fontSize * 0.35f
             val tt = el.textTransform?.firstOrNull()
+            val partsList = FxParts.listOf(layer.fxEffects, env, ms)
+            val totalChars = max(1, lines.sumOf { it.length })
+            var charOrd = 0
             for (line in lines) {
                 val w = paint.measureText(line)
                 var x = when (align) {
@@ -1169,33 +1545,51 @@ class GlPlayerView(ctx: Context) : GLSurfaceView(ctx) {
                     "right", "end" -> hw - w
                     else -> -w / 2
                 }
-                if (tt != null && line.isNotEmpty()) {
-                    // text-transform: komponen dalam rentang digeser/diredupkan.
-                    val start = tt[0]; val end = tt[1]; val phase = tt[2]
-                    val offX = tt[4]; val offY = tt[5]; val alphaT = tt[9]
+                if ((tt != null || partsList.isNotEmpty()) && line.isNotEmpty()) {
+                    // text-transform + grow/shake/morph-parts per huruf
+                    // (parts dikomposisikan sesudah tt, seperti web).
                     var cx = x
                     for ((ci, ch) in line.withIndex()) {
-                        val ord = if (line.length > 1) ci.toFloat() / (line.length - 1) else 0f
-                        val inRange = ord >= start - phase && ord <= end - phase
                         val s = ch.toString()
                         val cw = paint.measureText(s)
-                        if (inRange) {
-                            val oldAlpha = paint.alpha
-                            paint.alpha = (oldAlpha * (1f + alphaT).coerceIn(0f, 1f)).roundToInt()
-                            canvas.save()
+                        val st = if (partsList.isNotEmpty())
+                            FxParts.state(partsList, charOrd, totalChars) else null
+                        charOrd++
+                        if (st != null && st.alpha <= 0f) { cx += cw; continue }
+                        var offX = 0f; var offY = 0f; var alphaMul = 1f
+                        var rotT = 0f; var scT = 1f
+                        if (tt != null) {
+                            val ord = if (line.length > 1) ci.toFloat() / (line.length - 1) else 0f
+                            if (ord >= tt[0] - tt[2] && ord <= tt[1] - tt[2]) {
+                                offX = tt[4]; offY = tt[5]
+                                alphaMul = (1f + tt[9]).coerceIn(0f, 1f)
+                                rotT = tt[6]; scT = 1f + tt[7]
+                            }
+                        }
+                        val oldAlpha = paint.alpha
+                        paint.alpha = (oldAlpha * alphaMul * (st?.alpha ?: 1f)).roundToInt()
+                        canvas.save()
+                        if (st != null) {
+                            val centerX = cx + cw / 2
+                            canvas.translate(
+                                centerX + st.dx - centerX * st.morph * 0.5f + offX,
+                                y + st.dy + offY)
+                            if (rotT != 0f) canvas.rotate(rotT)
+                            canvas.scale(scT * st.sc * (1 - st.morph * 0.3f),
+                                scT * st.sc * (1 + st.morph * 0.3f))
+                            canvas.drawText(s, -cw / 2, 0f, paint)
+                        } else {
                             canvas.translate(cx + offX, y + offY)
-                            if (tt[6] != 0f) canvas.rotate(tt[6])
-                            val scT = 1f + tt[7]
+                            if (rotT != 0f) canvas.rotate(rotT)
                             if (scT != 1f) canvas.scale(scT, scT)
                             canvas.drawText(s, 0f, 0f, paint)
-                            canvas.restore()
-                            paint.alpha = oldAlpha
-                        } else {
-                            canvas.drawText(s, cx, y, paint)
                         }
+                        canvas.restore()
+                        paint.alpha = oldAlpha
                         cx += cw
                     }
                 } else {
+                    charOrd += line.length
                     canvas.drawText(line, x, y, paint)
                 }
                 y += lineH

@@ -52,6 +52,7 @@ class FxGlEngine {
     private var quadBuf = 0
     private var emptyTex = 0
     private var noiseTex = 0
+    private val imageTex = HashMap<String, Pair<Int, Int>>() // base -> (tex, bitmap identity)
     private var blitProg: Prog? = null
     private var maskProg: Prog? = null
     private var clipProg: Prog? = null
@@ -102,6 +103,22 @@ class FxGlEngine {
         quadProg = quadProg ?: compile(VS_QUAD, FS_QUAD, "quad")
     }
 
+    /**
+     * Konteks GL baru (surface dibuat ulang setelah konteks hilang):
+     * lupakan semua id lama TANPA glDelete — id itu milik konteks lama dan
+     * menghapusnya di konteks baru bisa mengenai objek yang baru dibuat.
+     * init() berikutnya membangun ulang buffer/program/RT dari nol.
+     */
+    fun resetForNewContext() {
+        rts.clear()
+        progs.clear()
+        imageTex.clear()
+        blitProg = null; maskProg = null; clipProg = null; quadProg = null
+        emptyTex = 0; noiseTex = 0; quadBuf = 0
+        vw = 2; vh = 2
+        warnings.clear()
+    }
+
     fun release() {
         releaseRts()
         for (p in progs.values) if (p.id != 0) GLES30.glDeleteProgram(p.id)
@@ -111,9 +128,12 @@ class FxGlEngine {
         if (emptyTex != 0) GLES30.glDeleteTextures(1, intArrayOf(emptyTex), 0)
         if (noiseTex != 0) GLES30.glDeleteTextures(1, intArrayOf(noiseTex), 0)
         emptyTex = 0; noiseTex = 0
+        for ((tex, _) in imageTex.values) GLES30.glDeleteTextures(1, intArrayOf(tex), 0)
+        imageTex.clear()
         if (quadBuf != 0) GLES30.glDeleteBuffers(1, intArrayOf(quadBuf), 0)
         quadBuf = 0
     }
+
 
     private fun releaseRts() {
         for (r in rts.values) {
@@ -442,7 +462,28 @@ class FxGlEngine {
                             tex = if (b.tex == target.tex) emptyTex else b.tex
                             tw = b.w; th = b.h
                         }
-                        p.srcFile != null -> { tex = noiseTex; tw = 256; th = 256 }
+                        p.srcFile != null -> {
+                            // Tekstur image asli (bumpmap/grunge/rgbanoise):
+                            // REPEAT + ukuran asli; belum termuat/gagal =
+                            // emptyTex + warning jujur, bukan noise karangan.
+                            val bmp = FxPack.texture(p.srcFile)
+                            if (bmp != null) {
+                                val base = FxPack.textureBase(p.srcFile)
+                                val idHash = System.identityHashCode(bmp)
+                                val cached = imageTex[base]
+                                tex = if (cached != null && cached.second == idHash) cached.first
+                                else {
+                                    if (cached != null) GLES30.glDeleteTextures(1, intArrayOf(cached.first), 0)
+                                    uploadBitmap(bmp, repeat = true).also { imageTex[base] = it to idHash }
+                                }
+                                tw = bmp.width; th = bmp.height
+                            } else {
+                                tex = emptyTex; tw = 1; th = 1
+                                warnings += if (FxPack.textureFailed(p.srcFile))
+                                    "Tekstur efek ${FxPack.textureBase(p.srcFile)} gagal dimuat, efek memakai tekstur kosong"
+                                else "Tekstur efek ${FxPack.textureBase(p.srcFile)} belum termuat, efek sementara tanpa tekstur image"
+                            }
+                        }
                         p.src == "image" -> { tex = noiseTex; tw = 256; th = 256 }
                         p.src == "comp" -> tex = if (compTex != 0) compTex else emptyTex
                         else -> tex = srcTex
@@ -547,6 +588,10 @@ class FxGlEngine {
         i1("acPass", pass)
         i1("acIter", iterI)
         i1("acShowGuides", 0)
+        val ltLoc = prog.loc("acLayerTransform")
+        if (ltLoc >= 0) GLES30.glUniformMatrix3fv(ltLoc, 1, false, host.s2l, 0)
+        m4("acTransform", host.layerToScreen)
+        m4("acVtoRSpace", host.screenToLayer)
     }
 
     /** Statistik piksel RT (readback) untuk probe non-blank di perangkat. */

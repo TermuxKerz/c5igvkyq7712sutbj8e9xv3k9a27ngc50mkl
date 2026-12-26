@@ -18,7 +18,7 @@ default = []
 jni = ["dep:jni"]
 
 [dependencies]
-aes-gcm = "0.10"
+aes-gcm = { version = "0.10", features = ["zeroize"] }
 hmac = "0.12"
 sha2 = "0.10"
 zeroize = "1"

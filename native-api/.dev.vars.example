@@ -1,0 +1,10 @@
+# Salin ke .dev.vars untuk dev lokal. JANGAN commit .dev.vars.
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+PII_ENCRYPTION_KEY=<base64-32-byte-dari-gen-keys>
+BLIND_INDEX_KEY=<base64-32-byte-dari-gen-keys>
+RESEND_API_KEY=<re_...>
+MAIL_FROM=YouMotion <noreply@you-motion.yamzz.tech>
+EFFECT_PACK_PRIVATE_KEY_PKCS8_B64=<dari-gen-keys>
+EFFECT_PACK_DOWNLOAD_SECRET=<dari-gen-keys>
+ANDROID_CERT_SHA256=<sidik-jari-sertifikat-release, pisah koma bila lebih dari satu>

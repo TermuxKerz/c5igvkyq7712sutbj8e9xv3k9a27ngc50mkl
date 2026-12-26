@@ -23,6 +23,9 @@ pub struct ParseLimits {
     pub max_media: usize,
     pub max_text_bytes: usize,
     pub max_attr_value_bytes: usize,
+    pub max_bookmarks: usize,
+    pub max_effects_per_layer: usize,
+    pub max_attrs_per_tag: usize,
 }
 
 impl Default for ParseLimits {
@@ -38,6 +41,9 @@ impl Default for ParseLimits {
             max_media: 1024,
             max_text_bytes: 256 * 1024,
             max_attr_value_bytes: 64 * 1024,
+            max_bookmarks: 4096,
+            max_effects_per_layer: 256,
+            max_attrs_per_tag: 128,
         }
     }
 }
@@ -115,6 +121,12 @@ pub fn parse_preset_with_limits(xml: &str, limits: &ParseLimits) -> Result<Scene
                     }
                 }
                 "bookmark" => {
+                    if scene.bookmarks.len() >= limits.max_bookmarks {
+                        return Err(CoreError::TooLarge {
+                            what: "bookmarks",
+                            limit: limits.max_bookmarks,
+                        });
+                    }
                     scene.bookmarks.push(Bookmark {
                         time_ms: attr_i64(&attrs, "time")
                             .or_else(|| attr_i64(&attrs, "t"))
@@ -257,6 +269,12 @@ fn parse_layer(
                     }
                 }
                 "effect" => {
+                    if layer.effects.len() >= limits.max_effects_per_layer {
+                        return Err(CoreError::TooLarge {
+                            what: "effects per layer",
+                            limit: limits.max_effects_per_layer,
+                        });
+                    }
                     let effect = parse_effect(reader, &attrs, self_closing, limits)?;
                     layer.effects.push(effect);
                 }
@@ -717,6 +735,16 @@ impl<'a> Reader<'a> {
                         i += 1;
                     }
                     // First occurrence wins, matching XmlPullParser behaviour.
+                    // Count cap first: the dedup scan is O(n^2) on a tag
+                    // stuffed with attributes, so bound n before scanning.
+                    if attrs.len() >= self.limits.max_attrs_per_tag
+                        && !attrs.iter().any(|(n, _)| *n == attr_name)
+                    {
+                        return Err(CoreError::TooLarge {
+                            what: "attributes per tag",
+                            limit: self.limits.max_attrs_per_tag,
+                        });
+                    }
                     if !attrs.iter().any(|(n, _)| *n == attr_name) {
                         attrs.push((attr_name, value));
                     }
@@ -749,7 +777,14 @@ fn decode_entities(raw: &str) -> String {
     while let Some(idx) = rest.find('&') {
         out.push_str(&rest[..idx]);
         let tail = &rest[idx..];
-        let semi = tail.find(';').filter(|&s| s <= 12);
+        // Bounded window: scanning for ';' across the whole remaining
+        // input per '&' is quadratic on ampersand-stuffed presets.
+        let mut wend = tail.len().min(13);
+        while wend > 0 && !tail.is_char_boundary(wend) {
+            wend -= 1;
+        }
+        let window = &tail[..wend];
+        let semi = window.find(';').filter(|&s| s <= 12);
         let decoded = semi.and_then(|s| {
             let entity = &tail[1..s];
             let ch = match entity {
@@ -903,6 +938,58 @@ mod tests {
         assert_eq!(scene.layers.len(), 1);
         assert_eq!(scene.layers[0].children.len(), 1);
         assert_eq!(scene.layers[0].children[0].id, "10");
+    }
+
+    #[test]
+    fn bookmark_effect_attr_caps() {
+        let mut xml = String::from("<scene totalTime=\"1000\">");
+        for _ in 0..5000 {
+            xml.push_str("<bookmark/>");
+        }
+        xml.push_str("</scene>");
+        assert!(matches!(
+            parse_preset(&xml),
+            Err(CoreError::TooLarge {
+                what: "bookmarks",
+                ..
+            })
+        ));
+
+        let mut xml = String::from("<scene totalTime=\"1000\"><shape id=\"1\">");
+        for _ in 0..300 {
+            xml.push_str("<effect/>");
+        }
+        xml.push_str("</shape></scene>");
+        assert!(matches!(
+            parse_preset(&xml),
+            Err(CoreError::TooLarge {
+                what: "effects per layer",
+                ..
+            })
+        ));
+
+        let mut xml = String::from("<scene totalTime=\"1000\"><shape");
+        for i in 0..200 {
+            xml.push_str(&format!(" a{i}=\"1\""));
+        }
+        xml.push_str("/></scene>");
+        assert!(matches!(
+            parse_preset(&xml),
+            Err(CoreError::TooLarge {
+                what: "attributes per tag",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn ampersand_stuffing_stays_linear_and_literal() {
+        let filler = "&".repeat(200_000);
+        let xml = format!("<scene title=\"{filler}\" totalTime=\"1000\"><shape id=\"1\"/></scene>");
+        // Attr value cap (64 KiB) rejects it before entity decoding blows up.
+        assert!(parse_preset(&xml).is_err());
+        let xml = "<scene title=\"a &amp;&amp; b &unknown; c\" totalTime=\"1000\"><shape id=\"1\"/></scene>";
+        assert_eq!(parse_preset(xml).unwrap().title, "a && b &unknown; c");
     }
 
     #[test]

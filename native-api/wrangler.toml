@@ -1,0 +1,37 @@
+# YouMotion Native API — Cloudflare Worker terpisah dari web preset-am.
+# Domain you-motion.yamzz.tech: route custom_domain di bawah baru aktif
+# setelah DNS/subdomain dibuat Yamzz di Cloudflare (menunggu Yamzz).
+# Secret HANYA lewat `wrangler secret put` / dashboard, JANGAN tulis di sini:
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+#   PII_ENCRYPTION_KEY, BLIND_INDEX_KEY,
+#   RESEND_API_KEY, MAIL_FROM,
+#   EFFECT_PACK_PRIVATE_KEY_PKCS8_B64, EFFECT_PACK_DOWNLOAD_SECRET,
+#   ANDROID_CERT_SHA256
+# Hasil `node scripts/gen-keys.mjs` memberi nilai + perintah persisnya.
+name = "youmotion-native-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = false
+routes = [{ pattern = "you-motion.yamzz.tech", custom_domain = true }]
+
+# Argon2id butuh CPU >10ms: Workers Paid (CPU 30 dtk) disarankan.
+# Di free plan login/register akan kena batas CPU — lihat README.
+[limits]
+cpu_ms = 30000
+
+# Pembersihan harian sesi/token/rate-limit kedaluwarsa (RPC ym_cleanup).
+[triggers]
+crons = ["17 3 * * *"]
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = ["/", "/prst", "/reset-password", "/healthz", "/v1/*", "/.well-known/*"]
+
+[vars]
+APP_ORIGIN = "https://you-motion.yamzz.tech"
+ALLOWED_ORIGINS = "https://preset-am.yamzz.tech,https://you-motion.yamzz.tech"
+ANDROID_PACKAGE = "com.youmotion.dev"
+# APP_DOWNLOAD_URL = "https://..."  # isi setelah APK dirilis (bukan secret)
+ARGON2_MEMORY_KIB = "19456"
+ARGON2_ITERATIONS = "2"

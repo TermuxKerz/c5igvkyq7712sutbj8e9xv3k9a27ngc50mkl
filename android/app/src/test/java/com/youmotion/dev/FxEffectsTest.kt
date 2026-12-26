@@ -153,10 +153,18 @@ class FxEffectsTest {
         assertNull(scene.layers[0].fxEffects[0].resolvedId)
     }
 
+    private fun corpusFiles(): List<File> {
+        val dirs = listOf("player/tests/samples", "player/data/presets", "player/data/pr")
+            .mapNotNull { runCatching { repoFile(it) }.getOrNull() }
+        if (dirs.isEmpty()) return listOf(
+            repoFile("android/tools/corpus-synthetic.xml", "tools/corpus-synthetic.xml"))
+        return dirs.flatMap { dir ->
+            dir.listFiles { f -> f.extension == "xml" }?.sortedBy { it.name }.orEmpty()
+        }
+    }
+
     @Test fun corpusXmlTidakUnsupported() {
-        val dir = runCatching { repoFile("player/tests/samples") }.getOrNull()
-        val files = if (dir != null) dir.listFiles { f -> f.extension == "xml" }?.sortedBy { it.name }.orEmpty()
-            else listOf(repoFile("android/tools/corpus-synthetic.xml", "tools/corpus-synthetic.xml"))
+        val files = corpusFiles()
         assertTrue("corpus samples kosong", files.isNotEmpty())
         var totalFx = 0
         for (f in files) {
@@ -178,21 +186,59 @@ class FxEffectsTest {
     }
 
     @Test fun corpusFrameNonBlank() {
-        val dir = runCatching { repoFile("player/tests/samples") }.getOrNull()
-        val files = if (dir != null) dir.listFiles { f -> f.extension == "xml" }?.sortedBy { it.name }.orEmpty()
-            else listOf(repoFile("android/tools/corpus-synthetic.xml", "tools/corpus-synthetic.xml"))
+        val files = corpusFiles()
         assertTrue(files.isNotEmpty())
         for (f in files) {
             val scene = PresetParser.parse(f.readText())
             var sawNonBlank = false
             var maxCoverage = 0f
+            var blankAfterNonBlank = 0
+            // Sequence 24 frame: canvas hitam total = gagal; blank di
+            // tengah sesudah non-blank dihitung (flicker/freeze kasar)
+            // tapi tidak digagalkan: preset sah bisa fade/gap antar layer.
             for (i in 0 until 24) {
                 val ms = scene.totalMs * i / 24
                 val s = FxFrameProbe.probe(scene, ms)
                 if (s.nonBlank) sawNonBlank = true
+                else if (sawNonBlank && i < 22) blankAfterNonBlank++
                 if (s.coverage > maxCoverage) maxCoverage = s.coverage
             }
-            assertTrue("${f.name}: semua frame blank (canvas hitam) coverage=$maxCoverage", sawNonBlank)
+            assertTrue("${f.name}: semua frame blank (canvas hitam) coverage=$maxCoverage " +
+                "blankTengah=$blankAfterNonBlank", sawNonBlank)
+        }
+    }
+
+    @Test fun enamEfekFrameSequenceNonBlank() {
+        // Tiap efek screenshot sendiri-sendiri di atas shape berwarna:
+        // sequence frame tidak boleh blank/freeze di coverage 0.
+        val ids = listOf(
+            "com.alightcreative.effects.squeeze",
+            "com.alightcreative.effects.circularripple2",
+            "com.alightcreative.effects.lift",
+            "com.alightcreative.effects.stretchsegment",
+            "com.alightcreative.effects.lensblur2",
+            "com.alightcreative.fourcolorgradient"
+        )
+        for (id in ids) {
+            val xml = """
+                <scene title="Tes" width="1080" height="1920" totalTime="3000" fps="30" bgcolor="#FF101820">
+                  <shape id="1" startTime="0" endTime="3000" fillType="color" s=".rect">
+                    <transform><location value="540,960"/><scale value="1,1"/><opacity value="1"/></transform>
+                    <fillColor value="#FF22CC88"/>
+                    <effect id="$id" locallyApplied="true"/>
+                    <property name="size" type="vec2" value="400,700"/>
+                  </shape>
+                </scene>
+            """.trimIndent()
+            val scene = PresetParser.parse(xml)
+            assertTrue("$id warning: ${scene.warnings}",
+                scene.warnings.none { it.contains("tidak dikenal") })
+            var nonBlankFrames = 0
+            for (i in 0 until 24) {
+                if (FxFrameProbe.probe(scene, scene.totalMs * i / 24).nonBlank) nonBlankFrames++
+            }
+            assertEquals("$id frame non-blank", 24, nonBlankFrames)
+            assertTrue("$id flicker", FxFrameProbe.flickerOk(scene))
         }
     }
 
@@ -269,18 +315,30 @@ class FxEffectsTest {
 
     @Test fun repeatInstances() {
         val env = FxEnv(0.5f, 2f, 1f, 60, 60, sceneW = 1080, sceneH = 1920)
+        // Grid: count = per sisi (3 -> 3x3), position = rentang 0..500.
         val grid = FxEffect("com.alightcreative.effects.repeat.grid",
-            params = mapOf("count" to Prop("9"), "position" to Prop("500,500")))
+            params = mapOf("count" to Prop("3"), "position" to Prop("500,500")))
         assertTrue(FxScript.isRepeat(grid))
         val inst = FxScript.instances(grid, env)
         assertEquals(9, inst.size)
-        assertTrue(inst.any { it.dx != 0f || it.dy != 0f })
+        assertEquals(0f, inst.first().dx, 0.001f)
+        assertEquals(500f, inst.last().dx, 0.001f)
+        assertEquals(500f, inst.last().dy, 0.001f)
+        // Line: position = ujung rentang, bukan terpusat.
+        val line = FxEffect("com.alightcreative.effects.repeat.line",
+            params = mapOf("count" to Prop("5"), "position" to Prop("500,0")))
+        val li = FxScript.instances(line, env)
+        assertEquals(5, li.size)
+        assertEquals(0f, li.first().dx, 0.001f)
+        assertEquals(500f, li.last().dx, 0.001f)
+        // Echo: asli + count echo; seconds = jarak terjauh, alpha = alpha terakhir.
         val echo = FxEffect("com.alightcreative.effects.repeat.echokf",
-            params = mapOf("count" to Prop("4"), "seconds" to Prop("0.6"), "alpha" to Prop("1")))
+            params = mapOf("count" to Prop("4"), "seconds" to Prop("0.6"), "alpha" to Prop("0.25")))
         val ei = FxScript.instances(echo, env)
-        assertEquals(4, ei.size)
-        assertTrue(ei.last().dtMs < 0)
-        assertTrue(ei.last().alpha < ei.first().alpha)
+        assertEquals(5, ei.size)
+        assertEquals(-600L, ei.last().dtMs)
+        assertEquals(0.25f, ei.last().alpha, 0.001f)
+        assertEquals(1f, ei.first().alpha, 0.001f)
     }
 
     @Test fun packParseSintetis() {
@@ -308,6 +366,111 @@ class FxEffectsTest {
         assertEquals(2, blur.params.first { it.id == "downImg" }.ds)
         assertTrue(blur.fsg.containsKey("0"))
         assertTrue(blur.hasScript)
+    }
+
+    @Test fun aliasRenameDanTransform() {
+        assertEquals(39, FxCatalog.aliasCount)
+        assertTrue(FxCatalog.aliasTargetsRegistered())
+        val deep = FxCatalog.mapParams("com.alightcreative.effects.deepglow2",
+            mapOf("oalpha" to Prop("0.5"), "calpha" to Prop("0.8")))
+        assertEquals("0.5", deep["outsideAlpha"]?.value)
+        assertEquals("0.8", deep["alpha"]?.value)
+        val hsl = FxCatalog.mapParams("com.alightcreative.effects.hsl",
+            mapOf("rey" to Prop("100"), "ory" to Prop("100")))
+        assertTrue("saturation hsl=${hsl["saturation"]?.value}",
+            (hsl["saturation"]?.value?.toFloatOrNull() ?: 0f) > 0f)
+        val optic = FxCatalog.mapParams("com.alightcreative.effects.opticcompesation",
+            mapOf("distortion" to Prop("1.5")))
+        assertEquals(1f, optic["strength"]?.value?.toFloatOrNull() ?: 0f, 0.001f)
+        assertEquals(1.5f, optic["radius"]?.value?.toFloatOrNull() ?: 0f, 0.001f)
+        val shake = FxCatalog.mapParams("com.alightcreative.effects.shake2",
+            mapOf("speed" to Prop("200")))
+        assertEquals(200f, shake["freq"]?.value?.toFloatOrNull() ?: 0f, 0.001f)
+        // Parser: alias tanpa warning unsupported, tapi aproksimasi jujur.
+        val scene = PresetParser.parse("""
+            <scene title="X" width="1080" height="1920" totalTime="3000" fps="30" bgcolor="#FF000000">
+              <shape id="1" startTime="0" endTime="3000" fillType="color" s=".rect">
+                <transform><location value="540,960"/></transform>
+                <effect id="com.alightcreative.effects.deepglow2">
+                  <property name="oalpha" type="float" value="0.5"/>
+                </effect>
+                <property name="size" type="vec2" value="540,960"/>
+              </shape>
+            </scene>
+        """.trimIndent())
+        assertTrue(scene.warnings.none { it.contains("tidak dikenal") })
+        assertTrue(scene.warnings.any { it.contains("[aproksimasi]") })
+        assertEquals("0.5", scene.layers[0].fxEffects[0].params["outsideAlpha"]?.value)
+    }
+
+    @Test fun partsStateGrowShakeMorph() {
+        val grow = listOf(FxPartFx("grow-parts", 0.5f, 1, 0f, 0f, 0))
+        // progress 0.5, n=4: part 0/1 penuh, part 2 mulai, part 3 belum.
+        assertEquals(1f, FxParts.state(grow, 0, 4).alpha, 0.001f)
+        assertTrue(FxParts.state(grow, 2, 4).sc < 1f)
+        assertEquals(0f, FxParts.state(grow, 3, 4).alpha, 0.001f)
+        val shake = listOf(FxPartFx("shake-parts", 0f, 1, 10f, 0f, 0))
+        val a = FxParts.state(shake, 0, 4)
+        val b = FxParts.state(shake, 1, 4)
+        assertTrue("shake per part harus beda", a.dx != b.dx || a.dy != b.dy)
+        assertTrue(abs(a.dx) <= 10f && abs(a.dy) <= 10f)
+        // Deterministik: state sama untuk input sama (tidak flicker acak).
+        assertEquals(a, FxParts.state(shake, 0, 4))
+        val morph = listOf(FxPartFx("morph-path", 0.7f, 1, 0f, 0f, 0))
+        assertEquals(0.7f, FxParts.state(morph, 0, 4).morph, 0.001f)
+    }
+
+    @Test fun moveAlongPathOutlinePie() {
+        // Fixture corpus v4-move-transform: .plus movealongpath3 di atas
+        // .pie radius 369, progress 0->1. Outline pie mulai di pusat,
+        // lalu busur; titik progress harus di busur/pusat, bukan diagonal.
+        val outline = FxPath.outline(".pie", null,
+            mapOf("radius" to Prop("369.2")), 0f)
+        assertTrue(outline.size > 60)
+        val start = FxPath.polyAt(outline, 0f)
+        assertEquals(0f, start.x, 0.001f); assertEquals(0f, start.y, 0.001f)
+        val mid = FxPath.polyAt(outline, 0.5f)
+        assertTrue("mid di busur r=369: ${mid.x},${mid.y}",
+            abs(kotlin.math.hypot(mid.x, mid.y) - 369.2f) < 2f)
+        val end = FxPath.polyAt(outline, 1f)
+        assertEquals(0f, end.x, 0.001f); assertEquals(0f, end.y, 0.001f)
+        // Rect outline + inset tertutup mengarah ke dalam.
+        val rect = FxPath.outline(".rect", floatArrayOf(100f, 50f), emptyMap(), 0f)
+        val top = FxPath.polyAt(rect, 0.1f)
+        val inset = FxPath.insetOffset(rect, top, 10f)
+        assertTrue("inset y ke dalam: $inset", inset.y > 0f)
+        // Parser pathParts + exclude.
+        val scene = PresetParser.parse("""
+            <scene title="X" width="1080" height="1920" totalTime="3000" fps="30" bgcolor="#FF000000">
+              <drawing id="1" startTime="0" endTime="3000">
+                <transform><location value="540,960"/></transform>
+                <path>
+                  <contour d="M-100,-100 L100,-100 L100,100 L-100,100 Z"/>
+                  <contour d="M-20,-20 L20,-20 L20,20 L-20,20 Z" exclude="true"/>
+                </path>
+                <effect id="com.alightcreative.effect.growparts">
+                  <property name="progress" type="float" value="0.5"/>
+                </effect>
+              </drawing>
+            </scene>
+        """.trimIndent())
+        assertEquals(2, scene.layers[0].pathParts.size)
+        assertTrue(scene.layers[0].pathParts[1].second)
+        assertTrue(FxParts.isParts(scene.layers[0].fxEffects[0]))
+    }
+
+    @Test fun imageTexturePackParse() {
+        val body = """
+            [{"id":"com.alightcreative.effects.grunge","file":"grunge.xml","name":"Grunge","cat":"color",
+              "params":[{"t":"texture","id":"inputImg","src":"content"},
+                        {"t":"texture","id":"grunge_a","src":"image","srcFile":"resource/grunge_a.webp"}],
+              "passes":[],"ty":{},"gn":{},"host":[],"fs":"#version 300 es\nvoid main(){}","script":""}]
+        """.trimIndent()
+        assertEquals(1, FxPack.parsePack(body))
+        val def = FxPack.def("com.alightcreative.effects.grunge")!!
+        assertEquals("resource/grunge_a.webp",
+            def.params.first { it.id == "grunge_a" }.srcFile)
+        assertEquals("grunge_a.webp", FxPack.textureBase("resource/grunge_a.webp"))
     }
 
     @Test fun blendMappingKatalog() {

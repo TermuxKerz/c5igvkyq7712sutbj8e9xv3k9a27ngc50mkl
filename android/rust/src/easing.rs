@@ -75,6 +75,11 @@ impl Easing {
                 if !(0.0..=1.0).contains(&nums[0]) || !(0.0..=1.0).contains(&nums[2]) {
                     return Err(CoreError::InvalidEasing(spec.to_string()));
                 }
+                // y may overshoot for anticipation, but absurd magnitudes
+                // (1e38) would poison interpolation with inf/NaN downstream.
+                if nums[1].abs() > 100.0 || nums[3].abs() > 100.0 {
+                    return Err(CoreError::InvalidEasing(spec.to_string()));
+                }
                 Ok(Easing::CubicBezier {
                     x1: nums[0],
                     y1: nums[1],
@@ -231,6 +236,7 @@ mod tests {
         assert!(Easing::parse("cubicBezier 2.0 0.0 0.58 1.0").is_err());
         assert!(Easing::parse("cubicBezier a b c d").is_err());
         assert!(Easing::parse("wobble 1 2").is_err());
+        assert!(Easing::parse("cubicBezier 0.42 1e38 0.58 1.0").is_err());
     }
 
     #[test]

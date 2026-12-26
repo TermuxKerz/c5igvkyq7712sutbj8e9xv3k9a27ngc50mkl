@@ -77,7 +77,9 @@ def cmd_corpus(a):
     return 0 if ok or a.report_only else 1
 
 SECRET_RE = re.compile(r"(service_role|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
-                       r"sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16})")
+                       r"sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|"
+                       r"re_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|"
+                       r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")
 URL_RE = re.compile(r"https?://[^\s\"'<>]+")
 # host publik yang boleh plaintext (bukan backend/upstream)
 URL_ALLOW = ("schemas.android.com", "services.gradle.org", "dl.google.com",
@@ -89,12 +91,27 @@ URL_ALLOW = ("schemas.android.com", "services.gradle.org", "dl.google.com",
 URL_DENY = ("yamzz", "supabase", "alightcreative", "alightmotion", "tiktok",
             "preset-am", "zervida", "amfinder", "service_role")
 
-def scan_text(text, label):
+def _url_host(u):
+    rest = u.split("://", 1)[-1]
+    return re.split(r"[/?#:]", rest, 1)[0].lower()
+
+def scan_text(text, label, allow_template=False):
+    """URL backend plaintext = hit. Host dicek persis (bukan substring di
+    path: https://evil/schemas.android.com tidak lolos). Template Kotlin
+    https://$host/... hanya diizinkan di source-scan, bukan di APK.
+    Satu-satunya URL backend yang boleh plaintext: link share publik
+    https://you-motion.yamzz.tech/prst (memang dibagikan ke pengguna)."""
     hits = []
     for m in URL_RE.finditer(text):
-        u = m.group(0)
-        if "$" in u or "you-motion.yamzz.tech/prst" in u: continue
-        if any(d in u.lower() for d in URL_DENY) or not any(h in u for h in URL_ALLOW):
+        u = m.group(0).rstrip(").,;]")
+        host = _url_host(u)
+        if host == "you-motion.yamzz.tech" and u.split(host, 1)[-1].startswith("/prst"):
+            continue
+        if "$" in host:
+            if allow_template: continue
+            hits.append(("URL", label, u[:60])); continue
+        if any(d in u.lower() for d in URL_DENY) or \
+           not any(host == h or host.endswith("." + h) for h in URL_ALLOW):
             hits.append(("URL", label, u[:60]))
     for m in SECRET_RE.finditer(text): hits.append(("SECRET", label, m.group(0)[:24] + "…"))
     return hits
@@ -105,7 +122,7 @@ def cmd_source_scan(a):
         for f in base.rglob("*"):
             if f.is_file() and f.suffix in (".kt", ".xml", ".py", ".pro", ".kts", ".md") \
                and f.name != "qa_audit.py":
-                files += 1; hits += scan_text(f.read_text(errors="ignore"), str(f.relative_to(ROOT)))
+                files += 1; hits += scan_text(f.read_text(errors="ignore"), str(f.relative_to(ROOT)), allow_template=True)
     # katalog plaintext: nama efek katalog tidak boleh muncul sbg string utuh di source main
     _, short = catalog_hashes()
     src = "\n".join(f.read_text(errors="ignore") for f in (AND / "app/src/main").rglob("*.kt"))
@@ -120,8 +137,13 @@ def cmd_source_scan(a):
     return 0 if ok or a.report_only else 1
 
 def strings_of(data, minlen=4):
-    return [m.group(0).decode("ascii", "ignore")
-            for m in re.finditer(rb"[\x20-\x7e]{%d,}" % minlen, data)]
+    out = [m.group(0).decode("ascii", "ignore")
+           for m in re.finditer(rb"[\x20-\x7e]{%d,}" % minlen, data)]
+    # resources.arsc menyimpan string UTF-16LE: tanpa ini URL/secret di
+    # resource lolos dari gate ASCII saja.
+    out += [m.group(0).decode("utf-16-le", "ignore")
+            for m in re.finditer(rb"(?:[\x20-\x7e]\x00){%d,}" % minlen, data)]
+    return out
 
 def cmd_apk_strings(a):
     """Gate release: URL backend plaintext 0, secret 0, katalog plaintext 0.
@@ -156,7 +178,10 @@ def cmd_apk_strings(a):
     return 0 if a.report_only else rc
 
 LOG_SECRET = [
-    (re.compile(r"(?i)(token|password|passwd|secret|api[_-]?key|authorization|bearer|keystore|store_?password|key_?password)\s*[:=]\s*\S+"), r"\1=***"),
+    # Bearer dulu: "Authorization: Bearer <token>" tidak boleh menyisakan token.
+    (re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer ***"),
+    (re.compile(r"(?i)(token|password|passwd|secret|api[_-]?key|authorization|keystore|store_?password|key_?password)\s*[:=]\s*\S+"), r"\1=***"),
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email]"),
     (re.compile(r"ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9]{10,}"), "***"),
     (re.compile(r"eyJ[A-Za-z0-9_\-]{10,}(\.[A-Za-z0-9_\-]+){1,2}"), "***JWT***"),
 ]
@@ -164,7 +189,9 @@ def sanitize(text):
     for rx, rep in LOG_SECRET: text = rx.sub(rep, text)
     def url_sub(m):
         u = m.group(0)
-        return u if (any(h in u for h in URL_ALLOW) and not any(d in u.lower() for d in URL_DENY)) else "https://***"
+        host = _url_host(u)
+        return u if (any(host == h or host.endswith("." + h) for h in URL_ALLOW)
+                     and not any(d in u.lower() for d in URL_DENY)) else "https://***"
     return URL_RE.sub(url_sub, text)
 
 def cmd_sanitize_log(a):
@@ -181,7 +208,9 @@ def cmd_log_gate(a):
         bad_urls = [m.group(0) for m in URL_RE.finditer(text)
                     if m.group(0) != "https://***"
                     and (any(d in m.group(0).lower() for d in URL_DENY)
-                    or not any(h in m.group(0) for h in URL_ALLOW))]
+                    or not any(_url_host(m.group(0)) == h
+                               or _url_host(m.group(0)).endswith("." + h)
+                               for h in URL_ALLOW))]
         bad_sec = SECRET_RE.findall(text)
         jwt = re.findall(r"eyJ[A-Za-z0-9_\-]{20,}\.", text)
         print(f"log-gate {Path(path).name}: url_secret={len(bad_urls)} secret={len(bad_sec)} jwt={len(jwt)}")

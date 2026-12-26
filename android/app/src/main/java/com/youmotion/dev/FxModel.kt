@@ -83,6 +83,173 @@ object FxCatalog {
 
     fun isRegistered(id: String): Boolean = FxRegistry.lookup(id) >= 0
     fun isAlias(id: String): Boolean = alias.containsKey(id)
+    val aliasCount: Int get() = alias.size
+    fun aliasTargetsRegistered(): Boolean = alias.values.all { isRegistered(it) }
+
+    // Rename parameter alias mod -> nama parameter katalog (web FX_RENAME).
+    private val rename = mapOf(
+        "com.alightcreative.effects.deepglow2" to mapOf(
+            "oalpha" to "outsideAlpha", "alpb" to "blend", "colblend" to "color",
+            "strengthhh" to "brightness", "calpha" to "alpha", "feather" to "contrast"),
+        "com.alightcreative.effects.deepglow_enc" to mapOf(
+            "oalpha" to "outsideAlpha", "alpb" to "blend", "colblend" to "color",
+            "strengthhh" to "brightness", "calpha" to "alpha", "feather" to "contrast"),
+        "com.alightcreative.effects.deepglow" to mapOf(
+            "oalpha" to "outsideAlpha", "alpb" to "blend", "calpha" to "alpha", "power" to "brightness"),
+        "com.alightcreative.effects.dropshadow" to mapOf(
+            "colorshadow" to "color", "strength" to "size", "alphac" to "solidity"),
+        "com.alightcreative.effects.sharpenv3" to mapOf("sharpness" to "strength"),
+        "com.goldmotion.effects.v51.fastfilmglow" to mapOf("glowColor" to "color", "mixAmount" to "blend"),
+        "com.alightcreative.effects.halftone_lightdots" to mapOf("color0" to "color1", "color1" to "color2")
+    )
+
+    /**
+     * Petakan parameter XML alias/mod ke parameter katalog: rename dulu,
+     * lalu transform hitungan (web fxTransform). Tanpa ini parameter alias
+     * hilang senyap dan efek jalan dengan default katalog (sering identitas).
+     * Skala transform belum fixture AM asli = aproksimasi (warning di parser).
+     */
+    fun mapParams(id: String, params: Map<String, Prop>): Map<String, Prop> {
+        val rn = rename[id]
+        var out: Map<String, Prop> = if (rn == null) params
+            else params.entries.associate { (k, v) -> (rn[k] ?: k) to v }
+        val tr = fxTransform(id, params) ?: return out
+        val merged = LinkedHashMap(out)
+        for ((k, v) in tr) merged[k] = v
+        return merged
+    }
+
+    private fun fxNum(params: Map<String, Prop>, n: String, d: Float): Float {
+        val q = params[n] ?: return d
+        val v = q.value?.toFloatOrNull() ?: q.kf.firstOrNull()?.v?.toFloatOrNull() ?: return d
+        return if (v.isFinite()) v else d
+    }
+
+    private fun kfMap(params: Map<String, Prop>, n: String, d: Float, fn: (Float) -> Float): Prop {
+        val q = params[n]
+        return Prop(fn(fxNum(params, n, d)).toString(),
+            q?.kf?.map { Kf(it.t, fn(it.v.toFloatOrNull() ?: 0f).toString(), it.e) } ?: emptyList())
+    }
+
+    private fun tintProp(params: Map<String, Prop>): Prop {
+        val t = params["tint"]
+        val arr = fxParseValue(t?.value) as? FloatArray
+        return if (arr != null && arr.getOrElse(3) { 0f } > 0f) Prop(t!!.value)
+            else Prop("#FFFFFFFF")
+    }
+
+    private fun fxTransform(id: String, p: Map<String, Prop>): Map<String, Prop>? {
+        fun f(v: Float) = Prop(v.toString())
+        return when (id) {
+            "com.alightcreative.effects.hsl" -> {
+                val ys = listOf("rey", "ory", "yey", "gry", "cyy", "bly", "puy", "may")
+                    .map { fxNum(p, it, 0f) }
+                mapOf("saturation" to f((ys.sum() / ys.size / 100f).coerceIn(-1f, 2f)), "vib" to f(1f))
+            }
+            "com.alightcreative.effects.newcolortemp" -> mapOf(
+                "temperature" to kfMap(p, "intensity", 0f) { (6.5f + it).coerceIn(1f, 12f) },
+                "strength" to f((fxNum(p, "alpha", 1f) * fxNum(p, "bright", 1f)).coerceIn(0f, 1f)))
+            "com.alightcreative.effects.hdr" -> {
+                val k = (fxNum(p, "strength", 0f) * fxNum(p, "alpha", 1f)).coerceIn(-1f, 1f)
+                mapOf("highlights" to f((1f + k).coerceIn(0f, 2f)), "shadows" to f((1f - k).coerceIn(0f, 2f)))
+            }
+            "com.alightcreative.effects.fastadjusting" -> mapOf(
+                "exposure" to f((fxNum(p, "exposure", 0f) + fxNum(p, "brightness", 0f)).coerceIn(-2f, 2f)),
+                "gamma" to f(fxNum(p, "gamma", 1f)), "offset" to f(fxNum(p, "offset", 0f)))
+            "com.alightcreative.effects.noisefade" -> mapOf(
+                "amount" to kfMap(p, "PROGRESS", 0f) { it.coerceIn(0f, 1f) })
+            "com.alightcreative.effects.transform2" -> mapOf(
+                "scale" to kfMap(p, "posz", 1f) { it },
+                "offset" to Prop("${fxNum(p, "posx", 0f)},${fxNum(p, "posy", 0f)}"))
+            "com.alightcreative.internal.smoothbevelnew" -> {
+                fun pair(n: String, d0: Float, d1: Float, idx: Int): Prop {
+                    val q = p[n]
+                    val arr = fxParseValue(q?.value) as? FloatArray
+                    val base = arr?.getOrElse(idx) { if (idx == 0) d0 else d1 } ?: if (idx == 0) d0 else d1
+                    return Prop(base.toString(), q?.kf?.map { k ->
+                        val ka = fxParseValue(k.v) as? FloatArray
+                        Kf(k.t, (ka?.getOrElse(idx) { base } ?: k.v.toFloatOrNull() ?: base).toString(), k.e)
+                    } ?: emptyList())
+                }
+                mapOf(
+                    "intensity_d" to pair("intensity", 0.5f, 1f, 0),
+                    "intensity_s" to pair("intensity", 0.5f, 1f, 1),
+                    "elevation_d" to pair("elevation", 0f, 2.2f, 0),
+                    "elevation_s" to pair("elevation", 0f, 2.2f, 1))
+            }
+            "com.alightcreative.effects.dropshadow.custom" -> {
+                val dir = fxNum(p, "direction", 135f) * PI.toFloat() / 180f
+                val dist = fxNum(p, "distance", 5f)
+                mapOf(
+                    "color" to (p["shadowColor"] ?: Prop("#FF000000")),
+                    "alpha" to f(fxNum(p, "shadowAlpha", 0.5f).coerceIn(0f, 1f)),
+                    "sigma" to f(max(0f, fxNum(p, "softness", 8f))),
+                    "sdx" to f(dist * sin(dir)), "sdy" to f(-dist * cos(dir)))
+            }
+            "com.alightcreative.effects.colorgrade" -> mapOf(
+                "exposure" to kfMap(p, "EXPOSURE", 1f) {
+                    (ln(max(0.01f, it)) / ln(2f)).coerceIn(-2f, 2f)
+                })
+            "com.alightcreative.effects.dream_bloom" -> mapOf("color" to tintProp(p))
+            "com.alightcreative.effects.chromabbr" -> mapOf(
+                "strength" to kfMap(p, "amp", 0f) { it.coerceIn(-8f, 8f) }, "angle" to f(0f))
+            "com.alightcreative.effects.lensd" -> mapOf(
+                "strength" to kfMap(p, "amp", 0f) { it.coerceIn(-1f, 1f) }, "radius" to f(1.5f))
+            "com.alightcreative.effects.hexagonblur" -> mapOf(
+                "strength" to kfMap(p, "STRENGTH", 0f) { (it / 200f).coerceIn(0f, 2f) })
+            "com.rilu.effects.deepglowpro" -> mapOf(
+                "strength" to f((fxNum(p, "radius", 50f) / 200f).coerceIn(0f, 2f)),
+                "halo" to f(fxNum(p, "spread", 0f).coerceIn(0f, 5f)),
+                "intensity" to f(fxNum(p, "exposure", 1f).coerceIn(0f, 5f)),
+                "alpha" to f(fxNum(p, "alphaa", 1f).coerceIn(0f, 1f)),
+                "color" to tintProp(p))
+            "com.alightcreative.effects.textureflux" -> mapOf(
+                "intensity" to f((fxNum(p, "AMOUNT", 40f) / 40f).coerceIn(0.1f, 1.5f)),
+                "evolution" to f((fxNum(p, "PROGRESS", 0f) * fxNum(p, "SPEED", 1f)).coerceIn(-50f, 50f)))
+            "com.alightcreative.effects.newoffsetglitch" -> {
+                val ga = fxNum(p, "glitchAmplitude", 0.2f) / 0.2f
+                mapOf(
+                    "intensity" to kfMap(p, "AMOUNT", 0f) { (it / 1000f * ga).coerceIn(0f, 0.25f) },
+                    "evolution" to kfMap(p, "PROGRESS", 0f) {
+                        (it * fxNum(p, "SPEED", 1f)).coerceIn(-50f, 50f)
+                    },
+                    "direction" to f(0f),
+                    "octaves" to f(fxNum(p, "glitchNarrowness", 6f).roundToInt().coerceIn(1, 9).toFloat()))
+            }
+            "com.alightcreative.effects.hardglitch" -> {
+                val amp = fxNum(p, "glitchAmplitude", 1f)
+                mapOf(
+                    "intensity" to kfMap(p, "progress", 0f) { (it * amp * 0.015f).coerceIn(0f, 0.25f) },
+                    "evolution" to kfMap(p, "progress", 0f) { (it * 10f).coerceIn(-50f, 50f) },
+                    "direction" to f(0f),
+                    "scale" to f(fxNum(p, "glitchBlockiness", 1f).coerceIn(0.05f, 50f)),
+                    "octaves" to f(fxNum(p, "glitchNarrowness", 6f).roundToInt().coerceIn(1, 9).toFloat()))
+            }
+            "com.alightcreative.effects.softblooom" -> mapOf(
+                "color" to Prop("#FFFFFFFF"), "blend" to f(0f))
+            "com.alightcreative.effects.rgbsep3" -> {
+                val bs = fxNum(p, "blendStrength", 1f)
+                mapOf("strength" to kfMap(p, "strength", 0f) { (it * bs).coerceIn(-8f, 8f) })
+            }
+            "com.alightcreative.effects.halftone_lightdots" -> mapOf(
+                "amount" to kfMap(p, "dotsFrequency", 100f) { it.coerceIn(0f, 500f) },
+                "angle" to kfMap(p, "dotsAngle", 45f) { it })
+            "com.alightcreative.effects.lensblurobs" -> mapOf(
+                "strength" to kfMap(p, "progressa", 0f) { it.coerceIn(0f, 1f) }, "radius" to f(0f))
+            "com.alightcreative.effects.deepglow" -> {
+                val aa = fxNum(p, "alphaa", 1f)
+                mapOf("alpha" to kfMap(p, "calpha", 1f) { (it * aa).coerceIn(0f, 1f) })
+            }
+            "com.alightcreative.effects.opticcompesation" -> mapOf(
+                "strength" to kfMap(p, "distortion", 0f) { (it / 1.5f).coerceIn(-1f, 1f) },
+                "radius" to f(1.5f))
+            "com.alightcreative.effects.shake2" ->
+                if (p.containsKey("speed")) mapOf(
+                    "freq" to kfMap(p, "speed", 1f) { it.coerceIn(0f, 2000f) })
+                else null
+            else -> null
+        }
+    }
     /** Id katalog untuk id XML, atau null bila benar-benar di luar katalog+alias. */
     fun resolve(id: String): String? = when {
         isRegistered(id) -> id
@@ -647,32 +814,26 @@ object FxScript {
                 p(e, "scaleMode", env, 0f), p(e, "rotateMode", env, 0f),
                 p(e, "scaleWeight", env, 1f), p(e, "rotateWeight", env, 1f)
             )
-            "movealongpath", "movealongpath2", "movealongpath3" -> {
-                // Tanpa path layer di model native: gerak sepanjang arah angle
-                // sejauh progress * diagonal scene (aproksimasi terlihat, bukan diam).
-                val prog = p(e, "progress", env, 0f)
-                val ang = p(e, "angle", env, 0f) * PI.toFloat() / 180
-                val off = pv(e, "offset", env, floatArrayOf(0f, 0f))
-                val dist = prog * hypot(env.sceneW.toFloat(), env.sceneH.toFloat()) * 0.25f
-                el.x += cos(ang) * dist + off[0]
-                el.y += sin(ang) * dist + off[1]
-                if (pb(e, "tangent", env, true)) el.rot += p(e, "angle", env, 0f) * prog
-            }
+            "movealongpath", "movealongpath2", "movealongpath3" -> Unit
+            // Posisi absolut di outline sumber path: Player.applyScripts yang
+            // menimpa x/y/rot (butuh scene/induk/layer bawah). Di sini diam
+            // agar probe CPU tidak mengarang gerak diagonal.
             "growparts" -> {
+                // Fallback layer utuh (tanpa parts): web applyNatMove.
                 val prog = p(e, "progress", env, 0f).coerceIn(0f, 1f)
-                val s = 0.2f + 0.8f * prog
-                el.sx *= s; el.sy *= s; el.alpha *= prog.coerceAtLeast(0.05f)
+                val s = prog * prog * (3 - 2 * prog)
+                el.sx *= max(0.0001f, s); el.sy *= max(0.0001f, s)
+                if (prog <= 0f) el.alpha = 0f
             }
             "morphpath" -> {
-                val prog = p(e, "progress", env, 0f)
-                el.sx *= 1 + sin(prog * PI.toFloat()) * 0.15f
-                el.sy *= 1 - sin(prog * PI.toFloat()) * 0.15f
+                val prog = p(e, "progress", env, 0f).coerceIn(0f, 1f)
+                el.sx *= 1 - prog * 0.5f; el.sy *= 1 + prog * 0.5f
             }
             "shakeparts" -> {
-                val mag = p(e, "magnitude", env, 10f); val evo = p(e, "evolution", env, 0f)
-                el.x += FxNoise.simplex(evo, 3.7f) * mag
-                el.y += FxNoise.simplex(evo + 7468.329f, 9.1f) * mag
-                el.rot += FxNoise.simplex(evo + 14192.277f, 5.3f) * mag * 0.1f
+                val mag = p(e, "magnitude", env, 0f); val evo = p(e, "evolution", env, 0f)
+                val step = floor(evo * 10 + env.absTimeSec * 1000f / 50f)
+                el.x += (FxParts.rnd(7f, step) - 0.5f) * 2 * mag
+                el.y += (FxParts.rnd(13f, step) - 0.5f) * 2 * mag
             }
             else -> Unit // shader murni: ditangani FxGl; repeat/echo: instances()
         }
@@ -703,80 +864,488 @@ object FxScript {
         return s in setOf("repeat", "grid", "line", "radial", "scatter", "path", "echokf")
     }
 
-    /** Salinan layer untuk efek repeat/echo (cap total agar HP tidak meledak). */
-    fun instances(e: FxEffect, env: FxEnv, cap: Int = 64): List<Instance> {
+    /** Salinan layer untuk efek repeat/echo (cap total agar HP tidak meledak).
+     *  Semantik web repInstances: grid count = per sisi (N x N), line
+     *  position = ujung rentang, echo seconds = jarak echo terjauh dan
+     *  alpha = alpha echo terakhir, repeat time dalam ms. Range selector
+     *  (start/end/phase/shape/ease/overlap/invert/randomOrder) via amtOf.
+     *  pathPts = outline sumber path dalam ruang offset instance (Player). */
+    fun instances(
+        e: FxEffect, env: FxEnv, cap: Int = 64,
+        pathPts: List<FxPt>? = null, pathAngleOffset: Float = 0f
+    ): List<Instance> {
         val short = e.resolvedId?.substringAfterLast('.') ?: return listOf(Instance(0f, 0f, 0f, 1f, 1f, 0))
-        val tn = env.tn
-        val count = p(e, "count", env, 10f).roundToInt().coerceIn(1, cap)
+        val n0 = p(e, "count", env, 10f).roundToInt().coerceAtLeast(0)
         val alpha = p(e, "alpha", env, 1f)
-        val out = ArrayList<Instance>(count)
-        when (short) {
-            "echokf" -> {
-                val sec = p(e, "seconds", env, 0.5f)
-                for (i in 0 until count) {
-                    val f = if (count <= 1) 0f else i.toFloat() / (count - 1)
-                    out += Instance(0f, 0f, 0f, 1f, alpha * (1 - f * 0.7f), -(sec * 1000 * f).toLong())
-                }
+        val out = ArrayList<Instance>()
+        if (short == "echokf") {
+            val sec = p(e, "seconds", env, 0.5f)
+            val al = max(0f, alpha)
+            val ne = min(20, min(cap, n0))
+            out += Instance(0f, 0f, 0f, 1f, 1f, 0)
+            for (k in 1..ne) {
+                val f = k.toFloat() / max(1, n0)
+                out += Instance(0f, 0f, 0f, 1f, al.pow(f), -(sec * 1000f * f).toLong())
             }
+            return out
+        }
+        val off = pv(e, "offset", env, floatArrayOf(0f, 0f))
+        val ang = p(e, "angle", env, 0f)
+        val sc = p(e, "scale", env, 1f)
+        val isRep = short != "repeat"
+        fun amtOf(t: Float, i: Int?): Float {
+            if (!isRep) return t
+            var ord = if (pb(e, "randomOrder", env, false))
+                FxParts.rndRank(p(e, "seed", env, 0f), i ?: 0, max(1, n0))
+            else if (i != null) (i + 0.5f) / max(1, n0) else t
+            if (pb(e, "invert", env, false)) ord = 1 - ord
+            return FxParts.rangeAmt(
+                ord, p(e, "start", env, 0f), p(e, "end", env, 1f), p(e, "phase", env, 0f),
+                p(e, "shape", env, 0f).roundToInt(), p(e, "easeIn", env, 0f),
+                p(e, "easeOut", env, 0f), p(e, "overlap", env, 0f), n0)
+        }
+        fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+        val n = when (short) {
             "grid" -> {
-                val pos = pv(e, "position", env, floatArrayOf(500f, 500f))
-                val cols = ceil(sqrt(count.toFloat())).toInt().coerceAtLeast(1)
-                for (i in 0 until count) {
-                    val cx = i % cols; val cy = i / cols
+                val side = min(14, min(n0, floor(sqrt(cap * 4f)).toInt().coerceAtLeast(1)))
+                min(cap, side * side)
+            }
+            else -> min(cap, n0)
+        }
+        for (i in 0 until n) {
+            val t = if (n0 > 1) i.toFloat() / (n0 - 1) else 0f
+            when (short) {
+                "repeat" -> out += Instance(
+                    off[0] * i, off[1] * i, ang * i, sc.pow(i), alpha.pow(i),
+                    (i * p(e, "time", env, 0f)).toLong())
+                "line" -> {
+                    val pos = pv(e, "position", env, floatArrayOf(500f, 0f))
+                    val am = amtOf(t, i)
+                    out += Instance(pos[0] * t + off[0], pos[1] * t + off[1],
+                        ang * am, mix(1f, sc, am), mix(1f, alpha, am), 0)
+                }
+                "grid" -> {
+                    val side = min(14, n0)
+                    if (i >= side * side) break
+                    val r = i / side; val c = i % side
+                    val pos = pv(e, "position", env, floatArrayOf(500f, 500f))
+                    val stagger = p(e, "stagger", env, 0f)
+                    val tot = side * side
+                    val tt = if (tot > 1) i.toFloat() / (tot - 1) else 0f
+                    val am = amtOf(tt, i)
                     out += Instance(
-                        (cx - (cols - 1) / 2f) * pos[0] / cols.coerceAtLeast(1) * 2,
-                        (cy - (cols - 1) / 2f) * pos[1] / cols.coerceAtLeast(1) * 2,
-                        p(e, "angle", env, 0f) * i, p(e, "scale", env, 1f), alpha, 0
-                    )
+                        (if (side > 1) pos[0] * c / (side - 1) else 0f) + off[0] + stagger * (r % 2),
+                        (if (side > 1) pos[1] * r / (side - 1) else 0f) + off[1],
+                        ang * am, mix(1f, sc, am), mix(1f, alpha, am), 0)
                 }
-            }
-            "line" -> {
-                val pos = pv(e, "position", env, floatArrayOf(500f, 0f))
-                for (i in 0 until count) {
-                    val f = if (count <= 1) 0f else i.toFloat() / (count - 1) - 0.5f
-                    out += Instance(pos[0] * f * 2, pos[1] * f * 2, p(e, "angle", env, 0f) * i, p(e, "scale", env, 1f), alpha, 0)
+                "radial" -> {
+                    val sweep = p(e, "sweep", env, 360f)
+                    val a0 = p(e, "startAngle", env, 0f) +
+                        sweep * i / if (sweep >= 360f) max(1, n0) else max(1, n0 - 1)
+                    val rr = a0 * PI.toFloat() / 180f
+                    val radius = p(e, "radius", env, 300f)
+                    val am = amtOf(t, i)
+                    out += Instance(cos(rr) * radius + off[0], sin(rr) * radius + off[1],
+                        p(e, "orientation", env, 0f) + ang * am,
+                        p(e, "baseScale", env, 1f) * mix(1f, sc, am), mix(1f, alpha, am), 0)
                 }
-            }
-            "radial" -> {
-                val radius = p(e, "radius", env, 300f)
-                val start = p(e, "startAngle", env, 0f); val sweep = p(e, "sweep", env, 360f)
-                for (i in 0 until count) {
-                    val ang = (start + sweep * i / count) * PI.toFloat() / 180
-                    out += Instance(cos(ang) * radius, sin(ang) * radius, p(e, "orientation", env, 0f) + start + sweep * i / count, p(e, "baseScale", env, 1f), alpha, 0)
+                "scatter" -> {
+                    val sd = p(e, "scatterSeed", env, 0f)
+                    val radius = p(e, "radius", env, 300f)
+                    val evo = p(e, "evolution", env, 0f) * env.tn
+                    val a1 = FxParts.rnd(sd + 1, i.toFloat()) * 2 * PI.toFloat() + evo * 0.01f
+                    val r1 = sqrt(FxParts.rnd(sd + 2, i.toFloat())) * radius
+                    val am = amtOf(t, i)
+                    out += Instance(cos(a1) * r1 + off[0], sin(a1) * r1 + off[1],
+                        ang * am, mix(1f, sc, am), mix(1f, alpha, am), 0)
                 }
-            }
-            "scatter" -> {
-                val radius = p(e, "radius", env, 300f); val seed = p(e, "scatterSeed", env, 0f)
-                val evo = p(e, "evolution", env, 0f)
-                for (i in 0 until count) {
-                    out += Instance(
-                        FxNoise.simplex(i * 7.13f + seed, evo) * radius,
-                        FxNoise.simplex(i * 3.71f + seed + 40f, evo + 9f) * radius,
-                        FxNoise.simplex(i * 1.37f, seed) * 30, p(e, "scale", env, 1f), alpha, 0
-                    )
+                "path" -> {
+                    val pts = pathPts ?: emptyList()
+                    val sp = p(e, "startPos", env, 0f)
+                    val ep = p(e, "endPos", env, 1f)
+                    val pt = FxPath.polyAt(pts, sp + (ep - sp) * t + p(e, "pathPhase", env, 0f))
+                    val am = amtOf(t, i)
+                    out += Instance(pt.x + off[0], pt.y + off[1],
+                        (if (pb(e, "tangent", env, false)) pt.a + pathAngleOffset else 0f) + ang * am,
+                        mix(1f, sc, am), mix(1f, alpha, am), 0)
                 }
-            }
-            "path" -> {
-                val radius = min(env.sceneW, env.sceneH) * 0.3f
-                for (i in 0 until count) {
-                    val f = if (count <= 1) 0f else i.toFloat() / (count - 1)
-                    val ang = f * 2 * PI.toFloat()
-                    out += Instance(cos(ang) * radius, sin(ang) * radius, p(e, "angle", env, 0f), p(e, "scale", env, 1f), alpha, 0)
-                }
-            }
-            else -> { // repeat
-                val off = pv(e, "offset", env, floatArrayOf(0f, 0f))
-                val timeOff = p(e, "time", env, 0f)
-                for (i in 0 until count) {
-                    out += Instance(
-                        off[0] * i, off[1] * i, p(e, "angle", env, 0f) * i,
-                        p(e, "scale", env, 1f).pow(i), alpha.pow(i.coerceAtLeast(1)),
-                        -(timeOff * 1000 * i).toLong()
-                    )
-                }
+                else -> out += Instance(off[0] * i, off[1] * i, ang * i, sc.pow(i), alpha.pow(i), 0)
             }
         }
         return out.ifEmpty { listOf(Instance(0f, 0f, 0f, 1f, 1f, 0)) }
+    }
+}
+
+/* ---------- parts & path (move-along-path / grow-shake-morph-parts) ---------- */
+
+data class FxPt(val x: Float, val y: Float, val a: Float = 0f)
+
+data class FxPartFx(
+    val kind: String, val progress: Float, val depth: Int,
+    val magnitude: Float, val evolution: Float, val ms: Long
+)
+
+data class FxPartState(
+    val dx: Float, val dy: Float, val sc: Float, val alpha: Float, val morph: Float
+)
+
+/**
+ * Semantik parts web (partsState/partsListOf): "parts" = huruf teks,
+ * kontur path drawing, anak embedScene. Rumus aproksimasi keluarga sama
+ * dengan native AM (script external, tidak terbaca dari XML): grow =
+ * part membesar berurutan mengikuti progress, shake = geser acak per
+ * evolution/waktu (step 50ms), morph = menuju elips bbox. Bukan identik AM.
+ */
+object FxParts {
+    fun rnd(s: Float, i: Float): Float {
+        val h = sin(s * 127.1f + i * 311.7f + 19.19f) * 43758.5453f
+        return h - floor(h)
+    }
+
+    fun rndRank(seed: Float, i: Int, n: Int): Float {
+        if (n <= 1) return 0.5f
+        var rank = 0
+        val v = rnd(seed + 17f, i.toFloat())
+        for (j in 0 until n) if (j != i && rnd(seed + 17f, j.toFloat()) < v) rank++
+        return (rank + 0.5f) / n
+    }
+
+    /** Range selector repeat/text-transform (web rangeAmt). shape: 0 ramp 1 square 2 smooth 3 triangle. */
+    fun rangeAmt(
+        ord: Float, start: Float, end: Float, phase: Float, shape: Int,
+        easeIn: Float, easeOut: Float, overlap: Float, count: Int
+    ): Float {
+        var lo = start - phase; var hi = end - phase
+        if (hi < lo) { val q = lo; lo = hi; hi = q }
+        val span = max(1e-4f, hi - lo)
+        val ov = overlap.coerceIn(0f, 10f)
+        val tw = min(span, if (ov > 0) ov / max(1, count) else 0f)
+        fun cl(v: Float) = v.coerceIn(0f, 1f)
+        fun pw(v: Float, e: Float): Float {
+            val u = cl(v)
+            return if (e == 0f) u else u.pow(max(0.05f, 1f + e))
+        }
+        if (shape == 1) {
+            val ein = if (tw > 0) pw((ord - lo) / tw + 0.5f, easeIn) else if (ord >= lo) 1f else 0f
+            val eout = if (tw > 0) pw((hi - ord) / tw + 0.5f, -easeOut) else if (ord <= hi) 1f else 0f
+            return min(ein, eout)
+        }
+        val u = cl((ord - lo) / span)
+        if (shape == 3) return pw(1f - abs(2 * u - 1), easeIn - easeOut)
+        val k = max(0.25f, 1f + (easeIn - easeOut) * 0.5f)
+        val v = u.pow(k)
+        return if (shape == 2) v * v * (3 - 2 * v) else v
+    }
+
+    fun isParts(e: FxEffect): Boolean =
+        e.resolvedId?.substringAfterLast('.') in setOf("growparts", "morphpath", "shakeparts")
+
+    fun isMove(e: FxEffect): Boolean =
+        e.resolvedId?.substringAfterLast('.') in setOf("movealongpath", "movealongpath2", "movealongpath3")
+
+    fun listOf(effects: List<FxEffect>, env: FxEnv, ms: Long): List<FxPartFx> =
+        effects.filter { !it.hidden && isParts(it) }.map { e ->
+            val kind = when (e.resolvedId!!.substringAfterLast('.')) {
+                "growparts" -> "grow-parts"; "morphpath" -> "morph-path"; else -> "shake-parts"
+            }
+            FxPartFx(
+                kind,
+                FxScript.param(e, "progress", env, 0f),
+                max(1, FxScript.param(e, "depth", env, 1f).roundToInt()),
+                FxScript.param(e, "magnitude", env, 0f),
+                FxScript.param(e, "evolution", env, 0f),
+                (ms / 50) * 50
+            )
+        }
+
+    fun state(list: List<FxPartFx>, i: Int, n: Int): FxPartState {
+        var dx = 0f; var dy = 0f; var sc = 1f; var alpha = 1f; var morph = 0f
+        for (q in list) {
+            when (q.kind) {
+                "grow-parts" -> {
+                    val p = q.progress.coerceIn(0f, 1f)
+                    val amt = (p * max(1, n) - i).coerceIn(0f, 1f)
+                    val e = amt * amt * (3 - 2 * amt)
+                    sc *= max(0.0001f, e)
+                    if (amt <= 0f) alpha = 0f
+                }
+                "shake-parts" -> {
+                    val step = floor(q.evolution * 10 + q.ms / 50f)
+                    dx += (rnd(7f + i * 31, step + i * 101) - 0.5f) * 2 * q.magnitude
+                    dy += (rnd(13f + i * 37, step + i * 103) - 0.5f) * 2 * q.magnitude
+                }
+                "morph-path" -> morph = max(morph, q.progress.coerceIn(0f, 1f))
+            }
+        }
+        return FxPartState(dx, dy, sc, alpha, morph)
+    }
+}
+
+/** Outline layer + flatten path SVG (web outlineRaw/flat/polyAt). */
+object FxPath {
+    fun flatten(d: String): List<FxPt> {
+        val pts = ArrayList<FxPt>()
+        var cx = 0f; var cy = 0f; var sx = 0f; var sy = 0f
+        var pcx: Float? = null; var pcy: Float? = null
+        var pqx: Float? = null; var pqy: Float? = null
+        val re = Regex("([MLCQHVZSTAsmlcqhvzsta])([^MLCQHVZSTAsmlcqhvzsta]*)")
+        fun bz(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            for (i in 1..16) {
+                val t = i / 16f; val u = 1 - t
+                pts += FxPt(
+                    u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+                    u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3)
+            }
+        }
+        for (m in re.findAll(d)) {
+            val c = m.groupValues[1][0]
+            val rel = c.isLowerCase() && c != 'z'
+            val a = Regex("-?\\d*\\.?\\d+(?:e-?\\d+)?")
+                .findAll(m.groupValues[2]).map { it.value.toFloatOrNull() ?: 0f }.toList()
+            fun x(v: Float) = if (rel) cx + v else v
+            fun y(v: Float) = if (rel) cy + v else v
+            when (c.uppercaseChar()) {
+                'M' -> {
+                    var i = 0
+                    while (i + 1 < a.size) {
+                        cx = x(a[i]); cy = y(a[i + 1])
+                        if (i == 0) { sx = cx; sy = cy }
+                        pts += FxPt(cx, cy); i += 2
+                    }
+                }
+                'L' -> {
+                    var i = 0
+                    while (i + 1 < a.size) { cx = x(a[i]); cy = y(a[i + 1]); pts += FxPt(cx, cy); i += 2 }
+                }
+                'H' -> for (v in a) { cx = if (rel) cx + v else v; pts += FxPt(cx, cy) }
+                'V' -> for (v in a) { cy = if (rel) cy + v else v; pts += FxPt(cx, cy) }
+                'C', 'S' -> {
+                    val cubic = c.uppercaseChar() == 'C'
+                    var i = 0
+                    while (i + (if (cubic) 5 else 3) < a.size) {
+                        val o = if (cubic) 0 else -2
+                        val x1 = if (cubic) x(a[i]) else if (pcx == null) cx else 2 * cx - pcx!!
+                        val y1 = if (cubic) y(a[i + 1]) else if (pcy == null) cy else 2 * cy - pcy!!
+                        val x2 = x(a[i + o + 2]); val y2 = y(a[i + o + 3])
+                        val x3 = x(a[i + o + 4]); val y3 = y(a[i + o + 5])
+                        bz(cx, cy, x1, y1, x2, y2, x3, y3)
+                        pcx = x2; pcy = y2; cx = x3; cy = y3
+                        i += if (cubic) 6 else 4
+                    }
+                }
+                'Q', 'T' -> {
+                    val quad = c.uppercaseChar() == 'Q'
+                    var i = 0
+                    while (i + (if (quad) 3 else 1) < a.size) {
+                        val o = if (quad) 0 else -2
+                        val qx = if (quad) x(a[i]) else if (pqx == null) cx else 2 * cx - pqx!!
+                        val qy = if (quad) y(a[i + 1]) else if (pqy == null) cy else 2 * cy - pqy!!
+                        val x3 = x(a[i + o + 2]); val y3 = y(a[i + o + 3])
+                        bz(cx, cy, cx + 2f / 3 * (qx - cx), cy + 2f / 3 * (qy - cy),
+                            x3 + 2f / 3 * (qx - x3), y3 + 2f / 3 * (qy - y3), x3, y3)
+                        pqx = qx; pqy = qy; cx = x3; cy = y3
+                        i += if (quad) 4 else 2
+                    }
+                }
+                'A' -> {
+                    var i = 0
+                    while (i + 6 < a.size) {
+                        var rx = abs(a[i]).takeIf { it > 0 } ?: 1f
+                        var ry = abs(a[i + 1]).takeIf { it > 0 } ?: 1f
+                        val rot = a[i + 2] * PI.toFloat() / 180f
+                        val laf = a[i + 3] != 0f; val sf = a[i + 4] != 0f
+                        val x3 = x(a[i + 5]); val y3 = y(a[i + 6])
+                        val cr = cos(rot); val sr = sin(rot)
+                        val dx = (cx - x3) / 2; val dy = (cy - y3) / 2
+                        val x1p = cr * dx + sr * dy; val y1p = -sr * dx + cr * dy
+                        val lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry)
+                        if (lam > 1) { rx *= sqrt(lam); ry *= sqrt(lam) }
+                        val num = max(0f, rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p)
+                        val den = (rx * rx * y1p * y1p + ry * ry * x1p * x1p).takeIf { it != 0f } ?: 1f
+                        val co = (if (laf != sf) 1f else -1f) * sqrt(num / den)
+                        val cxp = co * rx * y1p / ry; val cyp = -co * ry * x1p / rx
+                        val ccx = cr * cxp - sr * cyp + (cx + x3) / 2
+                        val ccy = sr * cxp + cr * cyp + (cy + y3) / 2
+                        fun ang(ux: Float, uy: Float, vx: Float, vy: Float): Float {
+                            val den = (hypot(ux, uy) * hypot(vx, vy)).takeIf { it > 0 } ?: 1f
+                            var t = acos(((ux * vx + uy * vy) / den).coerceIn(-1f, 1f))
+                            if (ux * vy - uy * vx < 0) t = -t
+                            return t
+                        }
+                        val t0 = ang(1f, 0f, (x1p - cxp) / rx, (y1p - cyp) / ry)
+                        var dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+                        if (!sf && dt > 0) dt -= 2 * PI.toFloat()
+                        if (sf && dt < 0) dt += 2 * PI.toFloat()
+                        for (j in 1..24) {
+                            val t = t0 + dt * j / 24f
+                            val ex = rx * cos(t); val ey = ry * sin(t)
+                            pts += FxPt(ccx + cr * ex - sr * ey, ccy + sr * ex + cr * ey)
+                        }
+                        cx = x3; cy = y3; i += 7
+                    }
+                }
+                'Z' -> { pts += FxPt(sx, sy); cx = sx; cy = sy }
+            }
+            if (c.uppercaseChar() != 'C' && c.uppercaseChar() != 'S') { pcx = null; pcy = null }
+            if (c.uppercaseChar() != 'Q' && c.uppercaseChar() != 'T') { pqx = null; pqy = null }
+        }
+        return pts
+    }
+
+    fun bbox(pts: List<FxPt>): FloatArray {
+        if (pts.isEmpty()) return floatArrayOf(-50f, -50f, 100f, 100f)
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE
+        var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (q in pts) {
+            x0 = min(x0, q.x); y0 = min(y0, q.y); x1 = max(x1, q.x); y1 = max(y1, q.y)
+        }
+        return floatArrayOf(x0, y0, max(1f, x1 - x0), max(1f, y1 - y0))
+    }
+
+    /** Outline shape layer (ruang lokal layer, px scene). */
+    fun outline(shape: String, size: FloatArray?, props: Map<String, Prop>, tn: Float): List<FxPt> {
+        props["path"]?.value?.takeIf { it.isNotBlank() }?.let { return flatten(it) }
+        val w = if (size != null) size[0] * 2 else 200f
+        val h = if (size != null) size.getOrElse(1) { size[0] } * 2 else 200f
+        fun num(n: String, d: Float) = propFloat(props[n], tn, d)
+        fun pt(n: String, dx: Float, dy: Float): FxPt {
+            val v = propVec(props[n], tn, floatArrayOf(dx, dy))
+            return FxPt(v[0], v[1])
+        }
+        fun pts(vararg q: Pair<Float, Float>) = q.map { FxPt(it.first, it.second) }
+        return when (shape) {
+            ".arc", ".pie" -> {
+                val r = num("radius", 100f)
+                val sa = num("startAngle", if (shape == ".pie") 45f else 0f)
+                val ea = num("endAngle", 90f)
+                val da = ((ea - sa) % 360 + 360) % 360
+                val sweep = (if (ea < sa) -1f else 1f) * (if (da == 0f && ea != sa) 360f else da)
+                val out = ArrayList<FxPt>()
+                if (shape == ".pie") out += FxPt(0f, 0f)
+                for (i in 0..64) {
+                    val a = (sa + sweep * i / 64f) * PI.toFloat() / 180f
+                    out += FxPt(cos(a) * r, -sin(a) * r)
+                }
+                if (shape == ".pie") out += FxPt(0f, 0f)
+                else if (props["closed"]?.value == "true") out += out.first()
+                out
+            }
+            ".circle" -> (0..64).map {
+                val a = it / 64f * 2 * PI.toFloat()
+                FxPt(cos(a) * w / 2, sin(a) * h / 2)
+            }
+            ".triangle" -> {
+                val p1 = pt("p1", -w / 2, h / 2); val p2 = pt("p2", 0f, -h / 2); val p3 = pt("p3", w / 2, h / 2)
+                listOf(p1, p2, p3, p1)
+            }
+            ".star", ".poly" -> {
+                val star = shape == ".star"
+                val n = num(if (star) "pointCount" else "sideCount", if (star) 5f else 6f)
+                    .roundToInt().coerceIn(3, 512)
+                val ro = num(if (star) "outerRadius" else "radius", min(w, h) / 2)
+                val ri = num("innerRadius", ro * 0.5f)
+                val off = (-90f - num("offsetAngle", 0f)) * PI.toFloat() / 180f
+                val cnt = if (star) n * 2 else n
+                (0..cnt).map {
+                    val r = if (star && it % 2 == 1) ri else ro
+                    val a = off - it.toFloat() / cnt * 2 * PI.toFloat()
+                    FxPt(cos(a) * r, sin(a) * r)
+                }
+            }
+            ".plus" -> {
+                val a = num("stemSize", 50f)
+                pts(-a / 2 to -h / 2, a / 2 to -h / 2, a / 2 to -a / 2, w / 2 to -a / 2,
+                    w / 2 to a / 2, a / 2 to a / 2, a / 2 to h / 2, -a / 2 to h / 2,
+                    -a / 2 to a / 2, -w / 2 to a / 2, -w / 2 to -a / 2, -a / 2 to -a / 2,
+                    -a / 2 to -h / 2)
+            }
+            ".quad", ".penta" -> {
+                val defs = if (shape == ".quad")
+                    listOf(-100f to -100f, 50f to -100f, 100f to 100f, -100f to 100f)
+                else listOf(-100f to -100f, 0f to -100f, 0f to 0f, 100f to 100f, -100f to 100f)
+                val out = defs.mapIndexed { i, d -> pt("p${i + 1}", d.first, d.second) }.toMutableList()
+                if (props["closed"]?.value != "false") out += out.first()
+                out
+            }
+            ".line" -> listOf(pt("p1", -100f, 100f), pt("p2", 100f, -100f))
+            ".arrow", ".wideline" -> {
+                val st = pt("start", 0f, 0f); val en = pt("end", 250f, -250f)
+                val lw2 = num("lineWidth", 40f)
+                val dx = en.x - st.x; val dy = en.y - st.y
+                val len = hypot(dx, dy).takeIf { it > 0 } ?: 1f
+                val ux = dx / len; val uy = dy / len; val nx = -uy; val ny = ux
+                if (shape == ".wideline") pts(
+                    st.x + nx * lw2 to st.y + ny * lw2, en.x + nx * lw2 to en.y + ny * lw2,
+                    en.x - nx * lw2 to en.y - ny * lw2, st.x - nx * lw2 to st.y - ny * lw2,
+                    st.x + nx * lw2 to st.y + ny * lw2)
+                else {
+                    val hw = num("headWidth", 120f); val lw = min(hw, lw2)
+                    val hl = num("headLength", 130f)
+                    val bx = en.x - ux * hl; val by = en.y - uy * hl
+                    pts(st.x + nx * lw to st.y + ny * lw, bx + nx * lw to by + ny * lw,
+                        bx + nx * hw to by + ny * hw, en.x to en.y,
+                        bx - nx * hw to by - ny * hw, bx - nx * lw to by - ny * lw,
+                        st.x - nx * lw to st.y - ny * lw, st.x + nx * lw to st.y + ny * lw)
+                }
+            }
+            ".multifoil" -> {
+                val ro = num("outerRadius", 100f); val ri = num("innerRadius", 50f)
+                val n = num("pointCount", 5f).roundToInt().coerceIn(3, 512)
+                val off = num("offsetAngle", 0f) * PI.toFloat() / 180f
+                (0..n * 2).map {
+                    val a = PI.toFloat() / 2 + off + it * PI.toFloat() / n
+                    val r = if (it % 2 == 1) ri else ro
+                    FxPt(cos(a) * r, -sin(a) * r)
+                }
+            }
+            ".roundrect", ".callout.roundrect" -> {
+                // Outline persegi (sudut bulat tidak mengubah jalur move secara berarti).
+                pts(-w / 2 to -h / 2, w / 2 to -h / 2, w / 2 to h / 2, -w / 2 to h / 2, -w / 2 to -h / 2)
+            }
+            else -> pts(-w / 2 to -h / 2, w / 2 to -h / 2, w / 2 to h / 2, -w / 2 to h / 2, -w / 2 to -h / 2)
+        }
+    }
+
+    fun plen(p: List<FxPt>): Float {
+        var s = 0f
+        for (i in 1 until p.size) s += hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)
+        return s
+    }
+
+    /** Titik+tangent pada fraksi panjang path; progress=1 = ujung, bukan wrap. */
+    fun polyAt(p: List<FxPt>, f: Float): FxPt {
+        if (p.size < 2) return p.firstOrNull() ?: FxPt(0f, 0f, 0f)
+        val total = plen(p)
+        var fr = ((f % 1) + 1) % 1
+        if (fr == 0f && f != 0f) fr = 1f
+        val t = fr * total
+        var s = 0f
+        for (i in 1 until p.size) {
+            val d = hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)
+            if (s + d >= t || i == p.size - 1) {
+                val u = if (d > 0) (t - s) / d else 0f
+                return FxPt(
+                    p[i - 1].x + (p[i].x - p[i - 1].x) * u,
+                    p[i - 1].y + (p[i].y - p[i - 1].y) * u,
+                    atan2(p[i].y - p[i - 1].y, p[i].x - p[i - 1].x) * 180f / PI.toFloat())
+            }
+            s += d
+        }
+        return FxPt(0f, 0f, 0f)
+    }
+
+    /** Offset inset tegak lurus arah jalan (web moveAlongAt). */
+    fun insetOffset(poly: List<FxPt>, pt: FxPt, ins: Float): FxPt {
+        if (ins == 0f) return FxPt(0f, 0f)
+        val ra = pt.a * PI.toFloat() / 180f
+        val closed = poly.size > 2 &&
+            hypot(poly.first().x - poly.last().x, poly.first().y - poly.last().y) < 1e-6f
+        return if (closed) {
+            var ar = 0f
+            for (i in 1 until poly.size) ar += poly[i - 1].x * poly[i].y - poly[i].x * poly[i - 1].y
+            val sgn = if (ar >= 0) 1f else -1f
+            FxPt(-sin(ra) * ins * sgn, cos(ra) * ins * sgn)
+        } else FxPt(sin(ra) * ins, -cos(ra) * ins)
     }
 }
 

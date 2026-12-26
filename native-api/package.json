@@ -1,0 +1,19 @@
+{
+  "name": "youmotion-native-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "YouMotion Native API: auth email+password, share preset, effect-pack bertanda tangan (Cloudflare Worker + Supabase + Resend)",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "gen-keys": "node scripts/gen-keys.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.7.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

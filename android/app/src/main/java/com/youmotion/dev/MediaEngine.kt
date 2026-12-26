@@ -1206,9 +1206,9 @@ object TextRaster {
         // ALIGN_NORMAL/OPPOSITE membalik untuk teks RTL. StaticLayout tetap
         // menangani bidi/shaping Arab/Ibrani/Devanagari di dalam baris.
         val alignment = when (spec.align) {
-            TextAlign.LEFT, TextAlign.JUSTIFY -> Layout.Alignment.ALIGN_LEFT
+            TextAlign.LEFT, TextAlign.JUSTIFY -> Layout.Alignment.ALIGN_NORMAL
             TextAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
-            TextAlign.RIGHT -> Layout.Alignment.ALIGN_RIGHT
+            TextAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
         }
         return StaticLayout.Builder
             .obtain(spec.content, 0, spec.content.length, paint(spec, typeface, stroke), widthPx)

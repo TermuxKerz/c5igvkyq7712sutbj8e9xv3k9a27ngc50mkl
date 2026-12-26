@@ -2,7 +2,11 @@ package com.youmotion.dev
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,6 +40,7 @@ class ExportPanelUiTest {
             "", "", 1, 4000, false, 0
         )
         compose.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             YmExportPanel(
                 scene = scene(), preset = preset,
                 resolution = "720", onResolution = {},
@@ -47,6 +52,7 @@ class ExportPanelUiTest {
                 resultFile = null, resultUri = null,
                 onExport = {}, onCancel = {}, toast = {}
             )
+            }
         }
         compose.onNodeWithText("Export MP4 lokal").assertIsDisplayed()
         compose.onNodeWithText("Ukuran hasil: 720×1280 (asli scene 720×1280)")
@@ -61,6 +67,7 @@ class ExportPanelUiTest {
         )
         var cancelled = false
         compose.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             YmExportPanel(
                 scene = scene(), preset = preset,
                 resolution = "720", onResolution = {},
@@ -72,6 +79,7 @@ class ExportPanelUiTest {
                 resultFile = null, resultUri = null,
                 onExport = {}, onCancel = { cancelled = true }, toast = {}
             )
+            }
         }
         compose.onNodeWithText("Mengencode frame 50/120 · 42%")
             .performScrollTo().assertIsDisplayed()

@@ -493,6 +493,10 @@ class MediaEngine(context: Context) {
      */
     fun resolveFile(src: String, mediaDir: File?, mediaMap: Map<String, String> = emptyMap()): File? {
         if (src.isBlank()) return null
+        fun traversal(path: String): Boolean =
+            path.replace('\\', '/').split('/').any { it == ".." }
+        if (traversal(src)) return null
+        if (mediaMap[src]?.let { traversal(it) } == true) return null
         val cacheKey = (mediaDir?.absolutePath ?: "") + "|" + src
         resolvedFiles[cacheKey]?.let { if (it.isFile) return it else resolvedFiles.remove(cacheKey) }
         val name = File(src.substringBefore('?')).name
